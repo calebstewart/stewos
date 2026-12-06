@@ -23,6 +23,7 @@ self: {
   hyprqt6engine = self.callPackage ./hyprqt6engine { };
   lucas-chess = self.callPackage ./lucas-chess { };
   macfetch = self.callPackage ./macfetch { };
+  mxctl = self.callPackage ./mxctl { };
   quickshell-windows = self.callPackage ./quickshell-windows { };
   shortcut-cli = self.callPackage ./shortcut-cli { };
   stewctl = self.callPackage ./stewctl { };

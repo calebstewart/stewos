@@ -79,6 +79,10 @@
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="27c6", ATTR{idProduct}=="609c", ATTR{power/control}="on"
   '';
 
+  hardware.logitech.wireless = {
+    enable = true;
+  };
+
   # nixos-hardware's speaker tuning (hardware.framework.laptop13.audioEnhancement)
   # stays off: its own description says it is tuned for the classic chassis and
   # that the Pro needs different tuning, which nobody has published yet.

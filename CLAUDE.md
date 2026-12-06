@@ -361,6 +361,7 @@ winpkgs refuses files that mention it.
 | `services.nixos-update-manager` | Update tray daemon from the `nixos-update-manager` flake (external, not a `stewos.*` module). `update-manager.nix` imports the upstream module and only fills in StewOS defaults -- `flakePath`, the desktop terminal, `nvim`, Claude from `llm-agents`, palette-derived icon colours -- each as `mkDefault`; hosts enable and customise it at the upstream namespace. See "update-manager" below |
 | `programs.yasb` | YASB status bar, Windows only. Deliberately *not* a `stewos.*` module: it is written in winpkgs' shape (`package` from winget, `settings` → `~/.config/yasb/config.yaml`, `style` → `styles.css`, the `YASB` Run value or `service.enable` for steward) so it can be upstreamed to winpkgs as is. The StewOS-specific parts are the `options ? windows` guard around `config` and the `null` fallback in `package`'s default (the docs host pages force every default on a Linux stub), both of which go when it moves. `stewos.desktop` turns it on for every Windows home and configures it (`desktop/windows/yasb.nix`); the module itself only knows YASB. As a service, a changed file restarts the unit, because winpkgs replaces files rather than modifying them and YASB's watcher only sees modifications |
 | `stewos.embermug-tray` | Ember Mug tray app; a thin wrapper over the `embermug-tray` flake's own home-manager module (`services.embermug-tray`), which owns the unit, package and QSettings file |
+| `stewos.mxctl` | Device daemon for the MX Master 4 (any Logitech HID++ 2.0 mouse with the haptic feature), Linux only. Applies `haptics.level` on every connect and serves haptics on the session bus; never plays one itself. See "mxctl" below |
 | `stewos.alacritty`, `stewos.firefox`, `stewos.bat`, `stewos.eza`, `stewos.zoxide`, `stewos.direnv` | Straightforward per-program modules |
 
 ## Desktop Configuration
@@ -591,6 +592,58 @@ per-flavour image sets. Those come from a small `schemeAssets` map in
 unmapped scheme still evaluates. That map is the right home for them: `pkgs/`
 is for derivations and `lib/` takes a pkgs-free nixpkgs lib, so neither can
 return a package.
+
+### mxctl
+
+`mxctl` (`pkgs/mxctl/`, Rust) replaces Solaar for the MX Master 4.
+`stewos.mxctl` runs `mxctl daemon` as a systemd user unit (`Type = dbus`),
+and framework-desktop and framework13 enable it. It speaks HID++ 2.0 over `/dev/hidraw*`
+itself; it does not use Solaar, logiops or libudev.
+
+**The daemon is a device manager and nothing else.** It finds the mouse,
+pushes the configured settings to it, and exposes the device on the session
+bus. It never plays a haptic on its own: no notification watcher, no event
+hooks. When a buzz happens is for the caller to decide -- caelestia, Hyprland,
+a script -- through the bus API or `mxctl haptic play <waveform>`. Do not add
+triggers to the daemon.
+
+```
+service    io.github.calebstewart.mxctl
+object     /io/github/calebstewart/mxctl
+interface  io.github.calebstewart.mxctl.Mouse1
+  PlayHaptic(s waveform)       errors: …mxctl.Error.{NotConnected,UnknownWaveform,Unsupported,Device}
+  Connected b, Name s, Transport s, HapticLevel y, HapticWaveforms as   (all emit PropertiesChanged)
+```
+
+Things to know:
+
+- **Feature indices are looked up, never hard-coded.** The haptic feature is
+  ID `0x19B0`; its *index* in the device's table moves between firmwares and
+  is resolved through the root feature on every connect. Device index is the
+  receiver slot (1-6) or `0xFF` on Bluetooth.
+- **Settings are reapplied on every reconnect** -- a receiver's `0x41` link
+  notification, or wireless device status (`0x1D4B`) reporting a reconnect.
+  They do not survive the mouse sleeping, switching host or power cycling,
+  which is the real reason a daemon exists at all.
+- **Waveforms are firmware-gated.** Function 0 of the haptic feature returns a
+  bitmask, and `PlayHaptic` refuses anything outside it. `HapticWaveforms` is
+  the list for the connected unit; `mxctl haptic list --all` is every name
+  mxctl knows.
+- **Software ID `0x0C`**, chosen to collide with no other HID++ tool (Solaar
+  uses `0x0B`). Replies are matched on it, so mxctl and Solaar can share a node.
+- **Access to hidraw comes from `hardware.logitech.wireless.enable`** on the
+  NixOS side, which installs Solaar's udev rules (`uaccess` for Logitech
+  receivers and Bluetooth devices). The home module cannot assert it; the
+  daemon logs a permission error naming the option instead.
+- **The config is a store path on the command line**, not a file in
+  `~/.config`, so changing an option rewrites the unit and a switch restarts
+  the daemon.
+- **Pairing is not mxctl's job.** For the rare Bolt pairing, run
+  `nix run nixpkgs#solaar -- pair`.
+- **`zbus::connection::Builder::name` is not used**, deliberately. Despite its
+  documentation, zbus 5 requests the name without `DoNotQueue` there, so a
+  second daemon would queue for the name and drive the mouse alongside the
+  first. The name is requested by hand and a second instance exits.
 
 ### update-manager
 

@@ -12,7 +12,6 @@
       gimp
       signal-desktop
       spotify
-      solaar
       opencode
       nixfmt
       github-cli
@@ -24,6 +23,10 @@
     ];
 
   stewos = {
+    # The MX Master 4. hardware.logitech.wireless.enable in configuration.nix
+    # grants the hidraw access the daemon needs.
+    mxctl.enable = true;
+
     desktop = {
       enable = true;
       modifier = "ALT";

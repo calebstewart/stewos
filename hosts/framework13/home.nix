@@ -48,6 +48,7 @@
     neovim.enable = true;
     zoxide.enable = true;
     direnv.enable = true;
+    mxctl.enable = true;
   };
 
   services.nixos-update-manager.enable = true;
