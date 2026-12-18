@@ -79,6 +79,43 @@ in
       };
     };
 
+    # Hand stewos.desktop.wallpaper to caelestia.
+    #
+    # Linking the file into wallpaperDir only puts it in the picker. What the
+    # shell actually draws is the path in its state file (wallpaper/path.txt),
+    # written by `caelestia wallpaper -f`, which resolves symlinks first -- so
+    # it always records a store path. Nothing used to set it, so every host was
+    # on the shell's bundled fallback, recorded by the store path of whichever
+    # caelestia-shell build first ran; once that build was collected the shell
+    # drew nothing at all, and changing the option could not help.
+    #
+    # Applied when the option changes (tracked by a stamp symlink of our own) or when
+    # the recorded wallpaper no longer exists, so a wallpaper picked by hand in
+    # the shell survives an unrelated switch. The option's store path is a
+    # dependency of this generation, so the recorded path cannot be collected
+    # while it is in use. --no-smart: the scheme is config.colorScheme, never
+    # derived from the image. Failure is a warning, not a failed activation.
+    home.activation.caelestiaWallpaper =
+      let
+        wallpaper = "${cfg.wallpaper}";
+        state = "${config.xdg.stateHome}/caelestia/wallpaper/path.txt";
+        stamp = "${config.xdg.stateHome}/stewos/wallpaper";
+      in
+      lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        current="$(cat ${lib.escapeShellArg state} 2>/dev/null || true)"
+        applied="$(readlink ${lib.escapeShellArg stamp} 2>/dev/null || true)"
+        if [[ "$applied" != ${lib.escapeShellArg wallpaper} || -z "$current" || ! -e "$current" ]]; then
+          verboseEcho "Setting caelestia wallpaper to ${wallpaper}"
+          if run ${lib.getExe' config.programs.caelestia.cli.package "caelestia"} \
+              wallpaper -f ${lib.escapeShellArg wallpaper} --no-smart; then
+            run mkdir -p ${lib.escapeShellArg (builtins.dirOf stamp)}
+            run ln -sfn ${lib.escapeShellArg wallpaper} ${lib.escapeShellArg stamp}
+          else
+            warnEcho "caelestia could not set the wallpaper; it will be retried at the next switch"
+          fi
+        fi
+      '';
+
     # Never wake to an unlocked screen. hypridle here is a sleep guard only: no
     # listeners, because idle handling is caelestia's.
     #

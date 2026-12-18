@@ -12,6 +12,8 @@
       modifier = "ALT";
       startLocked = true;
 
+      wallpaper = ./wallpaper.jpg;
+
       monitors = [
         {
           # The built-in 13.5" 2880x1920 panel, 256 PPI. Hyprland matches on
@@ -52,6 +54,13 @@
   };
 
   services.nixos-update-manager.enable = true;
+
+  # claude-code comes from home.packages, not programs.claude-code, so the
+  # agent has to be named here.
+  programs.lavish = {
+    enable = true;
+    agents.claude-code.enable = true;
+  };
 
   home.packages =
     (with pkgs; [

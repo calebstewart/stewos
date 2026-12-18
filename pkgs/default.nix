@@ -21,6 +21,7 @@ self: {
   gh-actions-language-server = self.callPackage ./gh-actions-language-server { };
   hyprpolkitagent = self.callPackage ./hyprpolkitagent { };
   hyprqt6engine = self.callPackage ./hyprqt6engine { };
+  lavish-axi = self.callPackage ./lavish-axi { };
   lucas-chess = self.callPackage ./lucas-chess { };
   macfetch = self.callPackage ./macfetch { };
   mxctl = self.callPackage ./mxctl { };

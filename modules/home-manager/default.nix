@@ -20,6 +20,7 @@
     ./firefox.nix
     ./ghostty.nix
     ./git.nix
+    ./lavish.nix
     ./mxctl.nix
     ./neovim
     ./oh-my-posh.nix

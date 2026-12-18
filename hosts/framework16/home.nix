@@ -39,6 +39,13 @@
 
   services.nixos-update-manager.enable = true;
 
+  # claude-code comes from home.packages, not programs.claude-code, so the
+  # agent has to be named here.
+  programs.lavish = {
+    enable = true;
+    agents.claude-code.enable = true;
+  };
+
   home.packages =
     (with pkgs; [
       discord
