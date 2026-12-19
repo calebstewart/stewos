@@ -64,6 +64,11 @@
     discord = lib.getExe pkgs.discord;
   };
 
+  # The research space (Alt+R) is the everyday Chromium: the default profile,
+  # with its history and extensions, rather than a profile of its own. Every
+  # Chromium window then opens in special:research.
+  programs.strata.spaces.research.dataDir = "${config.xdg.configHome}/chromium";
+
   # This machine opts into hibernation (configuration.nix), so idling ends in
   # suspend-then-hibernate rather than strata's plain suspend.
   programs.strata.idle.suspendCommand = "systemctl suspend-then-hibernate";
@@ -96,6 +101,7 @@
       signal-desktop
       btop
       opencode
+      github-cli
     ])
     ++ [ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-desktop ];
 
