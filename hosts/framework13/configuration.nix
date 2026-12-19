@@ -65,9 +65,9 @@
 
   # The fingerprint reader (Goodix MOC, in the power button) is fprintd's, which
   # the hardware profile enables; libfprint's goodixmoc driver knows this part.
-  # With autologin there is no greeter password, and the lock screen is
-  # caelestia's own PAM stack inside the package (see pkgs/caelestia-shell), so
-  # on this host a fingerprint only ever satisfies doas and polkit. Enrol with
+  # With autologin there is no greeter password. strata's lock screen carries
+  # its own PAM stack, and home.nix turns fingerprint unlock on there; doas and
+  # polkit take a fingerprint through the system stacks. Enrol with
   # `fprintd-enroll`.
   #
   # The reader is reported to drop off USB across a resume ("Cannot run while

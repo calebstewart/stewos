@@ -1983,6 +1983,7 @@
         "nixpkgs-darwin": "nixpkgs-darwin",
         "nur": "nur",
         "steward": "steward",
+        "strata": "strata",
         "stylix": "stylix",
         "vfio-hooks": "vfio-hooks",
         "winpkgs": "winpkgs"
@@ -2030,6 +2031,29 @@
         "owner": "calebstewart",
         "repo": "steward",
         "type": "github"
+      }
+    },
+    "strata": {
+      "inputs": {
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797653147,
+        "narHash": "sha256-KPlU/7Nat0iv09Ak8w3SDL870SqrMOmApfIzA9iFTs0=",
+        "ref": "refs/heads/main",
+        "rev": "43f4027a37acc254dff118294ba8fa62c64a7bdb",
+        "revCount": 23,
+        "type": "git",
+        "url": "file:///home/caleb/git/strata"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///home/caleb/git/strata"
       }
     },
     "stylix": {

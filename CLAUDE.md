@@ -399,10 +399,11 @@ Options at `stewos.desktop`:
 - `bindings` - Keybindings, keyed by a name of your choosing
 - `modifier` - Global keybinding modifier prefix, enum `SUPER`/`ALT`/`CTRL`/`SHIFT` (default `SUPER`)
 - `terminal` - Terminal package (default Alacritty)
-- `shell` - The shell: bar, launcher, notifications. `null`, `"caelestia"` or
-  `"yasb"`, from `vocabulary.nix`. Each backend sets its own default with
-  `mkDefault` and asserts on one it cannot run: Linux is always `"caelestia"`,
-  Windows defaults to `"yasb"` and also runs `"caelestia"`, macOS stays `null`
+- `shell` - The shell: bar, launcher, notifications. `null`, `"caelestia"`,
+  `"yasb"` or `"strata"`, from `vocabulary.nix`. Each backend sets its own default with
+  `mkDefault` and asserts on one it cannot run: Linux defaults to `"caelestia"`
+  and also runs `"strata"` (see below), Windows defaults to `"yasb"` and also
+  runs `"caelestia"`, macOS stays `null`
 - `wallpaper` - Path to wallpaper image
 - `fonts.ui`, `fonts.monospace` - `{name, package, size}`, shared by every toolkit.
   `monospace` defaults to `nerd-fonts.jetbrains-mono` on Windows: nixpkgs builds
@@ -535,6 +536,49 @@ following) on keys Linux leaves free. Things to know:
 - **The PowerShell prompt is `stewos.oh-my-posh`**, the same definition the
   zsh hosts use, not an upstream theme. `sudo pwsh` shows a red `⚡` in front
   of the path; nothing else distinguishes an elevated session.
+
+### strata on Linux
+
+`stewos.desktop.shell = "strata"` (framework13 only, for now) runs strata
+instead of caelestia, from the `strata` input's home-manager module. strata is
+the whole Linux desktop, not just a shell: bar, palette, notifications, lock
+screen, idle chain, **keymap** and project daemon. The split is deliberate --
+strata owns how the desktop behaves, StewOS owns what is this machine's or this
+user's. `linux/strata.nix` only hands strata the modifier, colours, terminal
+and wallpaper, and adds the keys that run StewOS packages. The rest of the
+Linux backend steps aside rather than being duplicated:
+
+- **The keymap is strata's, not `stewos.desktop.bindings`.** strata's is built
+  around projects (named workspaces, no numbered ones) and the scrolling
+  layout; see "Keys" in strata's README. `linux/bindings.nix` renders nothing
+  under strata, and `strata.nix` asserts that no binding a host set for Linux
+  is left unrendered. Change keys through `programs.strata.binds.<name>`
+  (`.key`, `.enable = false`); `strata.nix` adds `new-uuid` (`U`) and
+  `vm-menu` (`M`, with rofi) there. Do not route strata's keys back through
+  the neutral vocabulary: the actions do not map (columns, projects).
+- `linux/hyprland.nix` does not load hyprsplit, which only the numbered
+  workspaces of the stewos keymap use.
+- `linux/default.nix` guards everything caelestia's (the module, the wallpaper
+  activation, the `KillMode` override, the hypridle sleep guard) on the shell.
+  The `KillMode` mkIf sits above the unit name, because on the leaf it still
+  declares an empty `caelestia.service`.
+- `linux/style.nix` leaves strata the gaps, borders, rounding and layout, which
+  strata sets at `mkDefault`; a plain definition here would override it.
+- The idle chain is strata's (`programs.strata.idle`: 180 lock / 300 dpms /
+  600 suspend, through hypridle). framework13 sets `idle.suspendCommand` to
+  `suspend-then-hibernate` in its `home.nix`, because hibernation is per-host
+  policy.
+- The wallpaper is a `swaybg` unit (`stewos-wallpaper`); strata draws none.
+- The lock is strata's (`programs.strata.lock`, with `gnomeKeyring` on for the
+  same autologin reason as caelestia's), and `lockCommand` is its
+  `lock.command` for the start-locked handover.
+
+strata is a `git+file` input, which sees only committed work. To try an
+uncommitted strata change, build with `--override-input strata
+path:/home/caleb/git/strata`.
+
+Things strata does not have yet: a system tray (embermug-tray, the update
+manager's icon), an OSD, and Caelestia's dashboard and sidebar.
 
 The shell UI is `caelestia-shell`, and it owns the pieces a Hyprland setup would
 otherwise wire up individually: the locker, idle handling, notifications, the
@@ -745,6 +789,10 @@ the consumer's. `templates/nixos-single/` is a worked example.
   flake's). `mkWindowsHost` imports its system module and turns it on by
   default; `mkHome` imports its home module, which writes `systemd.user.*` as
   its units
+- `strata` - The Hyprland desktop framework13 is trying in caelestia's place
+  (`stewos.desktop.shell = "strata"`). Points at a local checkout
+  (`git+file:///home/caleb/git/strata`) while that repository is private:
+  `git+file` takes committed work only, and the URL must not be pushed
 
 ### External Custom Flakes
 - `caelestia-shell` (github:caelestia-dots/shell) - Shell UI framework. Consumed

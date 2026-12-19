@@ -12,6 +12,7 @@
 }:
 let
   cfg = config.stewos.desktop;
+  isCaelestia = cfg.shell == "caelestia";
 in
 {
   imports = [
@@ -32,22 +33,26 @@ in
     ./theme.nix
     ./polkit.nix
     ./xdg.nix
+    ./strata.nix
   ];
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux) {
-    # The only shell this backend runs. The locker, the idle chain and the
-    # lock command below are all caelestia's, so another shell here would be
-    # a second implementation of this file rather than a switch.
+    # caelestia by default. The other shell this backend runs is "strata"
+    # (./strata.nix), which brings its own bar, palette, notifications and
+    # locker; everything in this file that is caelestia's is guarded on
+    # isCaelestia, and strata.nix fills the gaps caelestia leaves.
     stewos.desktop.shell = lib.mkDefault "caelestia";
     assertions = [
       {
-        assertion = cfg.shell == "caelestia";
+        assertion = lib.elem cfg.shell [
+          "caelestia"
+          "strata"
+        ];
         message = ''
           stewos.desktop.shell = ${
             if cfg.shell == null then "null" else ''"${cfg.shell}"''
-          } is not supported on Linux, where the
-          shell is always "caelestia": the session's locker and idle handling
-          are part of it.
+          } is not supported on Linux, which runs "caelestia" or
+          "strata": the session's locker and idle handling are part of the shell.
         '';
       }
     ];
@@ -55,7 +60,7 @@ in
     # caelestia owns the pieces a Hyprland setup would otherwise wire up one at
     # a time: the locker, idle handling, notifications, the bar and the
     # wallpaper daemon.
-    programs.caelestia = {
+    programs.caelestia = lib.mkIf isCaelestia {
       enable = true;
       systemd.enable = true;
       cli.enable = true;
@@ -95,7 +100,7 @@ in
     # dependency of this generation, so the recorded path cannot be collected
     # while it is in use. --no-smart: the scheme is config.colorScheme, never
     # derived from the image. Failure is a warning, not a failed activation.
-    home.activation.caelestiaWallpaper =
+    home.activation.caelestiaWallpaper = lib.mkIf isCaelestia (
       let
         wallpaper = "${cfg.wallpaper}";
         state = "${config.xdg.stateHome}/caelestia/wallpaper/path.txt";
@@ -114,7 +119,8 @@ in
             warnEcho "caelestia could not set the wallpaper; it will be retried at the next switch"
           fi
         fi
-      '';
+      ''
+    );
 
     # Never wake to an unlocked screen. hypridle here is a sleep guard only: no
     # listeners, because idle handling is caelestia's.
@@ -135,7 +141,11 @@ in
     # org.freedesktop.ScreenSaver for idle inhibits it has no listeners to apply.
     # With no listeners it logs "Config has errors: No rules configured" at
     # startup and carries on; that line is expected.
-    services.hypridle = {
+    #
+    # Under strata none of this applies: strata runs hypridle itself, with its
+    # idle chain (programs.strata.idle), and strata-lockd holds its own sleep
+    # inhibitor until the lock screen is up.
+    services.hypridle = lib.mkIf isCaelestia {
       enable = true;
       settings.general = {
         before_sleep_cmd = "loginctl lock-session";
@@ -178,7 +188,9 @@ in
     # So this is upstream behaviour we are compensating for locally, not a bug
     # to fix by moving the input. If upstream reintroduces per-app scopes, this
     # override can go.
-    systemd.user.services.caelestia.Service.KillMode = "process";
+    # The mkIf sits above the unit name: on the leaf it would still declare an
+    # empty caelestia.service when another shell runs.
+    systemd.user.services = lib.mkIf isCaelestia { caelestia.Service.KillMode = "process"; };
 
     # Setup a volume control application
     home.packages = [ pkgs.pwvucontrol ];

@@ -125,6 +125,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.winpkgs.follows = "winpkgs";
     };
+
+    # strata, the Hyprland desktop that replaces caelestia on framework13
+    # (stewos.desktop.shell = "strata"). A local checkout for now, while the
+    # repository is private: `git+file` takes committed work only, so commit in
+    # ~/git/strata before `nix flake update strata`. Do not push this URL.
+    strata = {
+      url = "git+file:///home/caleb/git/strata";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
   };
 
   outputs =

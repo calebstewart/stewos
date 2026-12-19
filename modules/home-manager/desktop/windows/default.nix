@@ -72,6 +72,13 @@ in
             configuration (configuration.nix) instead.
           '';
         }
+        {
+          assertion = cfg.shell != "strata";
+          message = ''
+            stewos.desktop.shell = "strata" is not supported on Windows: strata
+            is a Hyprland desktop. This backend runs "yasb" or "caelestia".
+          '';
+        }
       ];
 
       stewos.desktop.shell = lib.mkDefault "yasb";
