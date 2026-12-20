@@ -599,7 +599,9 @@
         };
       };
 
-      # "nix run .#<hostname>-vm" boots a host's configuration in a VM.
+      # "nix run .#<hostname>-vm" boots a host's configuration in a VM. Not for
+      # the WSL distros surfaced under nixosConfigurations: they have no initrd,
+      # so system.build.vm cannot evaluate.
       apps.x86_64-linux = {
         docs = {
           type = "app";
@@ -619,6 +621,6 @@
           program = "${host.config.system.build.vm}/bin/run-${hostname}-vm";
           meta.description = "Boot the ${hostname} configuration in a VM";
         }
-      ) self.nixosConfigurations;
+      ) (lib.removeAttrs self.nixosConfigurations (lib.attrNames wslHosts));
     };
 }
