@@ -80,7 +80,10 @@
 
   programs.nixcord = {
     enable = true;
-    discord.equicord.enable = true;
+    discord.electron = {
+      enable = true;
+      clientMod = "vencord";
+    };
 
     config = {
       useQuickCss = true;
