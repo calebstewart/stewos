@@ -57,29 +57,32 @@
     mxctl.enable = true;
   };
 
-  # strata's comms space: these start at login, each in its own unit, and
-  # their windows land in special:comms (Alt+C) by class.
-  programs.strata.spaces.comms.apps = {
-    signal = lib.getExe pkgs.signal-desktop;
-    discord = lib.getExe pkgs.discord;
+  programs.strata = {
+    # The comms space: these start at login, each in its own unit, and their
+    # windows land in special:comms (Alt+C) by class.
+    spaces.comms.apps = {
+      signal = lib.getExe pkgs.signal-desktop;
+      discord = lib.getExe pkgs.discord;
+    };
+
+    # The research space (Alt+R) is the everyday Chromium: the default
+    # profile, with its history and extensions, rather than a profile of its
+    # own. Every Chromium window then opens in special:research.
+    spaces.research.dataDir = "${config.xdg.configHome}/chromium";
+
+    # This machine opts into hibernation (configuration.nix), so idling ends
+    # in suspend-then-hibernate rather than strata's plain suspend.
+    idle.suspendCommand = "systemctl suspend-then-hibernate";
+
+    # The power-button fingerprint reader (see configuration.nix) also
+    # unlocks strata's lock screen. A fingerprint cannot unlock the login
+    # keyring, so the first unlock after boot still wants the password.
+    lock.fingerprint.enable = true;
+
+    # Design mode: agents can show an HTML design beside the session and take
+    # pinned notes on it.
+    agents.design.enable = true;
   };
-
-  # The research space (Alt+R) is the everyday Chromium: the default profile,
-  # with its history and extensions, rather than a profile of its own. Every
-  # Chromium window then opens in special:research.
-  programs.strata.spaces.research.dataDir = "${config.xdg.configHome}/chromium";
-
-  # This machine opts into hibernation (configuration.nix), so idling ends in
-  # suspend-then-hibernate rather than strata's plain suspend.
-  programs.strata.idle.suspendCommand = "systemctl suspend-then-hibernate";
-
-  # The power-button fingerprint reader (see configuration.nix) also unlocks
-  # strata's lock screen. A fingerprint cannot unlock the login keyring, so
-  # the first unlock after boot still wants the password.
-  programs.strata.lock.fingerprint.enable = true;
-
-  # Enable the interactive design features in the integrated agents
-  programs.strata.agents.design.enable = true;
 
   services.nixos-update-manager.enable = true;
 
