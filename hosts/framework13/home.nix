@@ -88,18 +88,15 @@
 
   # Claude Code through home-manager's module rather than home.packages, so
   # strata can add the hooks it tracks agents with
-  # (programs.strata.agents.claudeCode follows programs.claude-code.enable),
-  # and lavish turns its claude-code agent on by itself. mutableSettings merges
-  # the declared settings into a writable ~/.claude/settings.json at each
-  # switch instead of linking a read-only one, so Claude Code can still write
-  # to it and what it wrote there survives.
+  # (programs.strata.agents.claudeCode follows programs.claude-code.enable).
+  # mutableSettings merges the declared settings into a writable
+  # ~/.claude/settings.json at each switch instead of linking a read-only one,
+  # so Claude Code can still write to it and what it wrote there survives.
   programs.claude-code = {
     enable = true;
     package = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
     mutableSettings = true;
   };
-
-  programs.lavish.enable = true;
 
   home.packages =
     (with pkgs; [
