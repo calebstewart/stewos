@@ -74,9 +74,20 @@
   # suspended"), the same fault Framework's Fingerprint-Wake-Workaround exists
   # for on the AMD board's identical sensor. Keeping it out of USB autosuspend
   # is the usual mitigation. The IDs are from Framework's issue tracker; check
-  # them against `lsusb` and this rule is a no-op if they differ.
+  # them against `lsusb` and this rule is a no-op if they differ. (They match:
+  # 27c6:609c.) On its own it is not enough; see the restart below.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="27c6", ATTR{idProduct}=="609c", ATTR{power/control}="on"
+  '';
+
+  # fprintd 1.94 is left stuck if a scan is running when the machine sleeps
+  # (the lock screen scans while locked): it cancels the scan ("Cannot run
+  # while suspended"), refuses the PAM client's release ("still busy"), and
+  # every scan after resume fails until the process exits. A fresh fprintd
+  # works, so restart it on every resume. try-restart does nothing when it is
+  # not running; the next scan starts it.
+  powerManagement.resumeCommands = ''
+    ${pkgs.systemd}/bin/systemctl try-restart fprintd.service
   '';
 
   hardware.logitech.wireless = {
