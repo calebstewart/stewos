@@ -360,7 +360,7 @@ winpkgs refuses files that mention it.
 | `stewos.rofi` | Rofi, themed through the RASI DSL |
 | `services.nixos-update-manager` | Update tray daemon from the `nixos-update-manager` flake (external, not a `stewos.*` module). `update-manager.nix` imports the upstream module and only fills in StewOS defaults -- `flakePath`, the desktop terminal, `nvim`, Claude from `llm-agents`, palette-derived icon colours -- each as `mkDefault`; hosts enable and customise it at the upstream namespace. See "update-manager" below |
 | `programs.yasb` | YASB status bar, Windows only. Deliberately *not* a `stewos.*` module: it is written in winpkgs' shape (`package` from winget, `settings` → `~/.config/yasb/config.yaml`, `style` → `styles.css`, the `YASB` Run value or `service.enable` for steward) so it can be upstreamed to winpkgs as is. The StewOS-specific parts are the `options ? windows` guard around `config` and the `null` fallback in `package`'s default (the docs host pages force every default on a Linux stub), both of which go when it moves. `stewos.desktop` turns it on for every Windows home and configures it (`desktop/windows/yasb.nix`); the module itself only knows YASB. As a service, a changed file restarts the unit, because winpkgs replaces files rather than modifying them and YASB's watcher only sees modifications |
-| `programs.lavish` | The `lavish-axi` HTML artifact editor (`pkgs/lavish-axi`) and its `lavish` skill, linked into each agent under `agents.{claude-code,codex,opencode,copilot}`. Not a `stewos.*` module, like `programs.yasb`. Each agent defaults on when home-manager's own `programs.<agent>.enable` is set and finds its skill directory through `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`COPILOT_HOME` in `home.sessionVariables`. The package rewrites upstream's skill from `npx -y lavish-axi` to the installed binary, with `--replace-fail` so a reworded skill breaks the build. It also exempts two lockfile entries from pnpm's `trustPolicy` by exact version; after a version bump, drop each one once the fetch passes without it |
+| `programs.lavish` | The `lavish-axi` HTML artifact editor (`pkgs/lavish-axi`) and its `lavish` skill, linked into each agent under `agents.{claude-code,codex,opencode,copilot}`. Not a `stewos.*` module, like `programs.yasb`. Each agent defaults on when home-manager's own `programs.<agent>.enable` is set and finds its skill directory through `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`COPILOT_HOME` in `home.sessionVariables`. The package rewrites upstream's skill from `npx -y lavish-axi` to the installed binary, with `--replace-fail` so a reworded skill breaks the build. It also exempts two lockfile entries from pnpm's `trustPolicy` by exact version; after a version bump, drop each one once the fetch passes without it. No host enables it at present: strata's design mode covers it on framework13, and the module and package are kept unused |
 | `stewos.embermug-tray` | Ember Mug tray app; a thin wrapper over the `embermug-tray` flake's own home-manager module (`services.embermug-tray`), which owns the unit, package and QSettings file |
 | `stewos.mxctl` | Device daemon for the MX Master 4 (any Logitech HID++ 2.0 mouse with the haptic feature), Linux only. Applies `haptics.level` on every connect and serves haptics on the session bus; never plays one itself. See "mxctl" below |
 | `stewos.alacritty`, `stewos.firefox`, `stewos.bat`, `stewos.eza`, `stewos.zoxide`, `stewos.direnv` | Straightforward per-program modules |
@@ -399,10 +399,11 @@ Options at `stewos.desktop`:
 - `bindings` - Keybindings, keyed by a name of your choosing
 - `modifier` - Global keybinding modifier prefix, enum `SUPER`/`ALT`/`CTRL`/`SHIFT` (default `SUPER`)
 - `terminal` - Terminal package (default Alacritty)
-- `shell` - The shell: bar, launcher, notifications. `null`, `"caelestia"` or
-  `"yasb"`, from `vocabulary.nix`. Each backend sets its own default with
-  `mkDefault` and asserts on one it cannot run: Linux is always `"caelestia"`,
-  Windows defaults to `"yasb"` and also runs `"caelestia"`, macOS stays `null`
+- `shell` - The shell: bar, launcher, notifications. `null`, `"caelestia"`,
+  `"yasb"` or `"strata"`, from `vocabulary.nix`. Each backend sets its own default with
+  `mkDefault` and asserts on one it cannot run: Linux defaults to `"caelestia"`
+  and also runs `"strata"` (see below), Windows defaults to `"yasb"` and also
+  runs `"caelestia"`, macOS stays `null`
 - `wallpaper` - Path to wallpaper image
 - `fonts.ui`, `fonts.monospace` - `{name, package, size}`, shared by every toolkit.
   `monospace` defaults to `nerd-fonts.jetbrains-mono` on Windows: nixpkgs builds
@@ -535,6 +536,50 @@ following) on keys Linux leaves free. Things to know:
 - **The PowerShell prompt is `stewos.oh-my-posh`**, the same definition the
   zsh hosts use, not an upstream theme. `sudo pwsh` shows a red `⚡` in front
   of the path; nothing else distinguishes an elevated session.
+
+### strata on Linux
+
+`stewos.desktop.shell = "strata"` (framework13 only, for now) runs strata
+instead of caelestia, from the `strata` input's home-manager module. strata is
+the whole Linux desktop, not just a shell: bar, palette, notifications, lock
+screen, idle chain, **keymap** and project daemon. The split is deliberate --
+strata owns how the desktop behaves, StewOS owns what is this machine's or this
+user's. `linux/strata.nix` only hands strata the modifier, colours, terminal
+and wallpaper, and adds the keys that run StewOS packages. The rest of the
+Linux backend steps aside rather than being duplicated:
+
+- **The keymap is strata's, not `stewos.desktop.bindings`.** strata's is built
+  around projects (named workspaces, no numbered ones) and the scrolling
+  layout; see "Keys" in strata's README. `linux/bindings.nix` renders nothing
+  under strata, and `strata.nix` asserts that no binding a host set for Linux
+  is left unrendered. Change keys through `programs.strata.binds.<name>`
+  (`.key`, `.enable = false`); `strata.nix` adds `new-uuid` (`U`) and
+  `vm-menu` (`M`, with rofi) there. Do not route strata's keys back through
+  the neutral vocabulary: the actions do not map (columns, projects).
+- `linux/hyprland.nix` does not load hyprsplit, which only the numbered
+  workspaces of the stewos keymap use.
+- `linux/default.nix` guards everything caelestia's (the module, the wallpaper
+  activation, the `KillMode` override, the hypridle sleep guard) on the shell.
+  The `KillMode` mkIf sits above the unit name, because on the leaf it still
+  declares an empty `caelestia.service`.
+- `linux/style.nix` leaves strata the gaps, borders, rounding and layout, which
+  strata sets at `mkDefault`; a plain definition here would override it.
+- The idle chain is strata's (`programs.strata.idle`: 180 lock / 300 dpms /
+  600 suspend, through hypridle). framework13 sets `idle.suspendCommand` to
+  `suspend-then-hibernate` in its `home.nix`, because hibernation is per-host
+  policy.
+- The wallpaper is a `swaybg` unit (`stewos-wallpaper`); strata draws none.
+- The lock is strata's (`programs.strata.lock`, with `gnomeKeyring` on for the
+  same autologin reason as caelestia's), and `lockCommand` is its
+  `lock.command` for the start-locked handover.
+
+strata is a `github:` input tracking its `main` branch, so a strata change
+reaches StewOS once it is pushed and `stewctl flake update strata` runs. To try
+local strata work first (optional, and nothing needs to be committed), build
+with `--override-input strata path:/home/caleb/git/strata`.
+
+Things strata does not have yet: a system tray (embermug-tray, the update
+manager's icon), an OSD, and Caelestia's dashboard and sidebar.
 
 The shell UI is `caelestia-shell`, and it owns the pieces a Hyprland setup would
 otherwise wire up individually: the locker, idle handling, notifications, the
@@ -745,6 +790,9 @@ the consumer's. `templates/nixos-single/` is a worked example.
   flake's). `mkWindowsHost` imports its system module and turns it on by
   default; `mkHome` imports its home module, which writes `systemd.user.*` as
   its units
+- `strata` - The Hyprland desktop framework13 is trying in caelestia's place
+  (`stewos.desktop.shell = "strata"`). `github:calebstewart/strata`, on
+  `main`; follows this flake's `nixpkgs` and `home-manager`
 
 ### External Custom Flakes
 - `caelestia-shell` (github:caelestia-dots/shell) - Shell UI framework. Consumed

@@ -65,18 +65,29 @@
 
   # The fingerprint reader (Goodix MOC, in the power button) is fprintd's, which
   # the hardware profile enables; libfprint's goodixmoc driver knows this part.
-  # With autologin there is no greeter password, and the lock screen is
-  # caelestia's own PAM stack inside the package (see pkgs/caelestia-shell), so
-  # on this host a fingerprint only ever satisfies doas and polkit. Enrol with
+  # With autologin there is no greeter password. strata's lock screen carries
+  # its own PAM stack, and home.nix turns fingerprint unlock on there; doas and
+  # polkit take a fingerprint through the system stacks. Enrol with
   # `fprintd-enroll`.
   #
   # The reader is reported to drop off USB across a resume ("Cannot run while
   # suspended"), the same fault Framework's Fingerprint-Wake-Workaround exists
   # for on the AMD board's identical sensor. Keeping it out of USB autosuspend
   # is the usual mitigation. The IDs are from Framework's issue tracker; check
-  # them against `lsusb` and this rule is a no-op if they differ.
+  # them against `lsusb` and this rule is a no-op if they differ. (They match:
+  # 27c6:609c.) On its own it is not enough; see the restart below.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="27c6", ATTR{idProduct}=="609c", ATTR{power/control}="on"
+  '';
+
+  # fprintd 1.94 is left stuck if a scan is running when the machine sleeps
+  # (the lock screen scans while locked): it cancels the scan ("Cannot run
+  # while suspended"), refuses the PAM client's release ("still busy"), and
+  # every scan after resume fails until the process exits. A fresh fprintd
+  # works, so restart it on every resume. try-restart does nothing when it is
+  # not running; the next scan starts it.
+  powerManagement.resumeCommands = ''
+    ${pkgs.systemd}/bin/systemctl try-restart fprintd.service
   '';
 
   hardware.logitech.wireless = {

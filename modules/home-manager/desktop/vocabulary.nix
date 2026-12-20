@@ -10,6 +10,7 @@
   shells = [
     "caelestia"
     "yasb"
+    "strata"
   ];
 
   # Modifier names usable in a binding. The global prefix is added separately,

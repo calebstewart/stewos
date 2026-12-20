@@ -12,17 +12,23 @@
 let
   cfg = config.stewos.desktop;
   palette = config.colorScheme.palette;
+  isStrata = cfg.shell == "strata";
 in
 {
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux) {
     wayland.windowManager.hyprland.settings = {
       config = {
+        # strata sets its own frame (no gaps, square 1 px borders in its
+        # palette, its own layout) at mkDefault, so this one steps aside for it
+        # rather than overriding it.
         general = {
+          allow_tearing = false;
+        }
+        // lib.optionalAttrs (!isStrata) {
           gaps_in = 5;
           gaps_out = 1;
           border_size = 1;
           layout = "dwindle";
-          allow_tearing = false;
 
           col = {
             active_border = {
@@ -36,8 +42,7 @@ in
           };
         };
 
-        decoration = {
-          rounding = 25;
+        decoration = lib.optionalAttrs (!isStrata) { rounding = 25; } // {
 
           shadow = {
             enabled = true;

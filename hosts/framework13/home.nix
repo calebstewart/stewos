@@ -12,6 +12,10 @@
       modifier = "ALT";
       startLocked = true;
 
+      # Trying strata in caelestia's place on this machine only. Back to
+      # "caelestia" (or delete the line) to return.
+      shell = "strata";
+
       wallpaper = ./wallpaper.jpg;
 
       monitors = [
@@ -53,13 +57,45 @@
     mxctl.enable = true;
   };
 
+  programs.strata = {
+    # The comms space: these start at login, each in its own unit, and their
+    # windows land in special:comms (Alt+C) by class.
+    spaces.comms.apps = {
+      signal = lib.getExe pkgs.signal-desktop;
+      discord = lib.getExe pkgs.discord;
+    };
+
+    # The research space (Alt+R) is the everyday Chromium: the default
+    # profile, with its history and extensions, rather than a profile of its
+    # own. Every Chromium window then opens in special:research.
+    spaces.research.dataDir = "${config.xdg.configHome}/chromium";
+
+    # This machine opts into hibernation (configuration.nix), so idling ends
+    # in suspend-then-hibernate rather than strata's plain suspend.
+    idle.suspendCommand = "systemctl suspend-then-hibernate";
+
+    # The power-button fingerprint reader (see configuration.nix) also
+    # unlocks strata's lock screen. A fingerprint cannot unlock the login
+    # keyring, so the first unlock after boot still wants the password.
+    lock.fingerprint.enable = true;
+
+    # Design mode: agents can show an HTML design beside the session and take
+    # pinned notes on it.
+    agents.design.enable = true;
+  };
+
   services.nixos-update-manager.enable = true;
 
-  # claude-code comes from home.packages, not programs.claude-code, so the
-  # agent has to be named here.
-  programs.lavish = {
+  # Claude Code through home-manager's module rather than home.packages, so
+  # strata can add the hooks it tracks agents with
+  # (programs.strata.agents.claudeCode follows programs.claude-code.enable).
+  # mutableSettings merges the declared settings into a writable
+  # ~/.claude/settings.json at each switch instead of linking a read-only one,
+  # so Claude Code can still write to it and what it wrote there survives.
+  programs.claude-code = {
     enable = true;
-    agents.claude-code.enable = true;
+    package = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
+    mutableSettings = true;
   };
 
   home.packages =
@@ -68,11 +104,9 @@
       signal-desktop
       btop
       opencode
+      github-cli
     ])
-    ++ (with inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}; [
-      claude-code
-      claude-desktop
-    ]);
+    ++ [ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-desktop ];
 
   xdg.mimeApps = {
     enable = true;

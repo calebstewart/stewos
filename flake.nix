@@ -125,6 +125,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.winpkgs.follows = "winpkgs";
     };
+
+    # strata, the Hyprland desktop that replaces caelestia on framework13
+    # (stewos.desktop.shell = "strata"). Tracks the repository's main branch;
+    # to try uncommitted strata work, build with
+    # `--override-input strata path:/home/caleb/git/strata`.
+    strata = {
+      url = "github:calebstewart/strata";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
   };
 
   outputs =
@@ -589,7 +599,9 @@
         };
       };
 
-      # "nix run .#<hostname>-vm" boots a host's configuration in a VM.
+      # "nix run .#<hostname>-vm" boots a host's configuration in a VM. Not for
+      # the WSL distros surfaced under nixosConfigurations: they have no initrd,
+      # so system.build.vm cannot evaluate.
       apps.x86_64-linux = {
         docs = {
           type = "app";
@@ -609,6 +621,6 @@
           program = "${host.config.system.build.vm}/bin/run-${hostname}-vm";
           meta.description = "Boot the ${hostname} configuration in a VM";
         }
-      ) self.nixosConfigurations;
+      ) (lib.removeAttrs self.nixosConfigurations (lib.attrNames wslHosts));
     };
 }
