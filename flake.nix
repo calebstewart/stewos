@@ -127,11 +127,11 @@
     };
 
     # strata, the Hyprland desktop that replaces caelestia on framework13
-    # (stewos.desktop.shell = "strata"). A local checkout for now, while the
-    # repository is private: `git+file` takes committed work only, so commit in
-    # ~/git/strata before `nix flake update strata`. Do not push this URL.
+    # (stewos.desktop.shell = "strata"). Tracks the repository's main branch;
+    # to try uncommitted strata work, build with
+    # `--override-input strata path:/home/caleb/git/strata`.
     strata = {
-      url = "git+file:///home/caleb/git/strata?ref=main";
+      url = "github:calebstewart/strata";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };

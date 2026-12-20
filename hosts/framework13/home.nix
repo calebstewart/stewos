@@ -78,6 +78,9 @@
   # the first unlock after boot still wants the password.
   programs.strata.lock.fingerprint.enable = true;
 
+  # Enable the interactive design features in the integrated agents
+  programs.strata.agents.design.enable = true;
+
   services.nixos-update-manager.enable = true;
 
   # Claude Code through home-manager's module rather than home.packages, so

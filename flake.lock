@@ -2040,18 +2040,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797800224,
-        "narHash": "sha256-uB3AX8r6kTzWD/couOP0nu0yPLShkCT0QrjQnnbNDmw=",
-        "ref": "main",
-        "rev": "dd585348ed73a6aa987f86e463ff310bd511e4ca",
-        "revCount": 119,
-        "type": "git",
-        "url": "file:///home/caleb/git/strata"
+        "lastModified": 1797805545,
+        "narHash": "sha256-z3PuebSMIlbdOdTHBf7VZbcf4flmcljzhb+CSpaWda0=",
+        "owner": "calebstewart",
+        "repo": "strata",
+        "rev": "1ff78b61d58e98aab07bdbc8758fb86521b41c17",
+        "type": "github"
       },
       "original": {
-        "ref": "main",
-        "type": "git",
-        "url": "file:///home/caleb/git/strata"
+        "owner": "calebstewart",
+        "repo": "strata",
+        "type": "github"
       }
     },
     "stylix": {

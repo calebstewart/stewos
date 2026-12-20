@@ -573,9 +573,10 @@ Linux backend steps aside rather than being duplicated:
   same autologin reason as caelestia's), and `lockCommand` is its
   `lock.command` for the start-locked handover.
 
-strata is a `git+file` input, which sees only committed work. To try an
-uncommitted strata change, build with `--override-input strata
-path:/home/caleb/git/strata`.
+strata is a `github:` input tracking its `main` branch, so a strata change
+reaches StewOS once it is pushed and `stewctl flake update strata` runs. To try
+local strata work first (optional, and nothing needs to be committed), build
+with `--override-input strata path:/home/caleb/git/strata`.
 
 Things strata does not have yet: a system tray (embermug-tray, the update
 manager's icon), an OSD, and Caelestia's dashboard and sidebar.
@@ -790,9 +791,8 @@ the consumer's. `templates/nixos-single/` is a worked example.
   default; `mkHome` imports its home module, which writes `systemd.user.*` as
   its units
 - `strata` - The Hyprland desktop framework13 is trying in caelestia's place
-  (`stewos.desktop.shell = "strata"`). Points at a local checkout
-  (`git+file:///home/caleb/git/strata`) while that repository is private:
-  `git+file` takes committed work only, and the URL must not be pushed
+  (`stewos.desktop.shell = "strata"`). `github:calebstewart/strata`, on
+  `main`; follows this flake's `nixpkgs` and `home-manager`
 
 ### External Custom Flakes
 - `caelestia-shell` (github:caelestia-dots/shell) - Shell UI framework. Consumed
