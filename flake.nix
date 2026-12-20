@@ -131,7 +131,7 @@
     # repository is private: `git+file` takes committed work only, so commit in
     # ~/git/strata before `nix flake update strata`. Do not push this URL.
     strata = {
-      url = "git+file:///home/caleb/git/strata";
+      url = "git+file:///home/caleb/git/strata?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
