@@ -55,6 +55,11 @@
     zoxide.enable = true;
     direnv.enable = true;
     mxctl.enable = true;
+
+    # The panel follows the ambient light sensor (wluma). The brightness keys
+    # and strata's slider still work: wluma learns what they set for the
+    # current light level instead of undoing it.
+    auto-brightness.enable = true;
   };
 
   programs.strata = {

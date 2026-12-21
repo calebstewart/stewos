@@ -43,6 +43,15 @@ checklist to skim.
 - **Speaker tuning left off.** nixos-hardware's
   `hardware.framework.laptop13.audioEnhancement` describes itself as tuned for
   the classic chassis and says the Pro needs different tuning. None exists yet.
+- **Automatic brightness through wluma** (`stewos.auto-brightness` in
+  `home.nix`). wluma reads the ambient light sensor (`als`, iio:device0) and
+  learns from manual adjustments rather than fighting them, so the brightness
+  keys and strata's slider keep working. A key press is recorded about three
+  seconds after the last step, as the brightness wanted at that light level.
+  The light level only changes once a reading has stayed in its new range for
+  about three seconds. Learned state lives in
+  `~/.local/share/wluma/eDP-1.yaml`; delete it, with the service stopped, to
+  start over from the seeded curve.
 - **No ollama.** framework16 runs `ollama-rocm`; there is no ROCm on Intel.
   `pkgs.ollama-vulkan` is the equivalent if wanted.
 - **`hardware-configuration.nix` is hand-written** in `nixos-generate-config`'s

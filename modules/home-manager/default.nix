@@ -11,6 +11,7 @@
     ../common/user.nix
 
     ./alacritty.nix
+    ./auto-brightness.nix
     ./bat.nix
     ./delta.nix
     ./desktop
