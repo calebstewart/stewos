@@ -79,6 +79,12 @@
     # keyring, so the first unlock after boot still wants the password.
     lock.fingerprint.enable = true;
 
+    # Fade the lock screen in from the live desktop and back out, rather than
+    # over a flat background. The cost is Hyprland's session_lock_xray for the
+    # whole session: wherever no lock surface is drawn (a crashed lock screen
+    # before it restarts, a screen plugged in while locked) the desktop shows.
+    lock.desktopFade.enable = true;
+
     # Design mode: agents can show an HTML design beside the session and take
     # pinned notes on it.
     agents.design.enable = true;
