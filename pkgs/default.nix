@@ -24,6 +24,7 @@ self: {
   lavish-axi = self.callPackage ./lavish-axi { };
   lucas-chess = self.callPackage ./lucas-chess { };
   macfetch = self.callPackage ./macfetch { };
+  mote-bridge = self.callPackage ./mote-bridge { };
   mxctl = self.callPackage ./mxctl { };
   quickshell-windows = self.callPackage ./quickshell-windows { };
   shortcut-cli = self.callPackage ./shortcut-cli { };

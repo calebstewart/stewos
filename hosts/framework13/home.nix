@@ -96,6 +96,7 @@
   };
 
   services.nixos-update-manager.enable = true;
+  services.mote-bridge.enable = true;
 
   # Claude Code through home-manager's module rather than home.packages, so
   # strata can add the hooks it tracks agents with

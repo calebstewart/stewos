@@ -22,6 +22,7 @@
     ./ghostty.nix
     ./git.nix
     ./lavish.nix
+    ./mote-bridge.nix
     ./mxctl.nix
     ./neovim
     ./oh-my-posh.nix
