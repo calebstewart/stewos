@@ -92,7 +92,10 @@
 
     # Design mode: agents can show an HTML design beside the session and take
     # pinned notes on it.
-    agents.design.enable = true;
+    agents = {
+      design.enable = true;
+      remote.enable = true;
+    };
   };
 
   services.nixos-update-manager.enable = true;
