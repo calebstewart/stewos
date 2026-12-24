@@ -90,6 +90,19 @@
     # before it restarts, a screen plugged in while locked) the desktop shows.
     lock.desktopFade.enable = true;
 
+    # Night light from sunset to sunrise, worked out for New London, CT
+    # rather than the time zone's main city.
+    nightLight = {
+      schedule = {
+        from = "sunset";
+        to = "sunrise";
+      };
+      location = {
+        latitude = 41.3557;
+        longitude = -72.0995;
+      };
+    };
+
     # Design mode: agents can show an HTML design beside the session and take
     # pinned notes on it.
     agents = {
