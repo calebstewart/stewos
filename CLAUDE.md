@@ -573,6 +573,9 @@ Linux backend steps aside rather than being duplicated:
 - The lock is strata's (`programs.strata.lock`, with `gnomeKeyring` on for the
   same autologin reason as caelestia's), and `lockCommand` is its
   `lock.command` for the start-locked handover.
+- The polkit agent is strata's. `linux/polkit.nix` guards on the shell and
+  leaves `services.hyprpolkitagent` off, because two agents in one session
+  conflict; every other Linux host keeps hyprpolkitagent.
 
 strata is a `github:` input tracking its `main` branch, so a strata change
 reaches StewOS once it is pushed and `stewctl flake update strata` runs. To try

@@ -8,7 +8,11 @@ let
   cfg = config.stewos.desktop;
 in
 {
-  config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux) {
+  # strata registers itself as the session's polkit agent, and only one agent
+  # can hold the session, so under strata this steps aside entirely. Both
+  # definitions sit under the one mkIf: the unit tweak alone would still
+  # declare an (empty) hyprpolkitagent.service.
+  config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux && cfg.shell != "strata") {
     # The Hyprland polkit authentication agent, which draws the
     # privilege-escalation prompts (run0, pkexec, ...). pkgs.stewos wraps the
     # upstream flake package (nixpkgs still ships the pre-hyprtoolkit Qt
