@@ -4,7 +4,7 @@
 #
 # strata's own home-manager module configures the desktop; this file only
 # hands it what is this machine's or this user's -- the modifier, colours,
-# terminal and wallpaper -- and adds the two keys that need StewOS packages.
+# terminal and wallpaper -- and adds the key that needs a StewOS package.
 # The rest of the Linux backend steps aside where strata owns something:
 # ./default.nix guards everything caelestia's on the shell, ./style.nix leaves
 # strata the gaps, borders and layout, ./bindings.nix renders no keymap and
@@ -22,7 +22,6 @@ let
   cfg = config.stewos.desktop;
 
   inherit (inputs.self.lib.desktop) mkCommandLine;
-  inherit (inputs.self.lib.rofi) mkModeArgs;
 
   # A strata bind that runs a command, in both of Hyprland's config formats.
   execBind =
@@ -78,18 +77,10 @@ in
       # as it was under caelestia (see pkgs/caelestia-shell).
       lock.gnomeKeyring.enable = true;
 
-      # Keys strata cannot ship itself: they run StewOS packages.
-      binds = {
-        new-uuid = execBind "U" (mkCommandLine {
-          package = pkgs.stewos.wl-gen-uuid;
-        });
-      }
-      // lib.optionalAttrs config.stewos.rofi.enable {
-        vm-menu = execBind "M" (mkCommandLine {
-          package = config.stewos.rofi.package;
-          args = mkModeArgs { modes = [ pkgs.stewos.rofi-libvirt ]; };
-        });
-      };
+      # A key strata cannot ship itself: it runs a StewOS package.
+      binds.new-uuid = execBind "U" (mkCommandLine {
+        package = pkgs.stewos.wl-gen-uuid;
+      });
     };
 
     # Hyprland's start-locked handover hands the session to strata's locker.
