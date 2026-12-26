@@ -540,7 +540,7 @@ following) on keys Linux leaves free. Things to know:
 
 ### strata on Linux
 
-`stewos.desktop.shell = "strata"` (framework13 only, for now) runs strata
+`stewos.desktop.shell = "strata"` (framework13 and framework-desktop) runs strata
 instead of caelestia, from the `strata` input's home-manager module. strata is
 the whole Linux desktop, not just a shell: bar, palette, notifications, lock
 screen, idle chain, **keymap** and project daemon. The split is deliberate --
@@ -568,7 +568,9 @@ Linux backend steps aside rather than being duplicated:
 - The idle chain is strata's (`programs.strata.idle`: 180 lock / 300 dpms /
   600 suspend, through hypridle). framework13 sets `idle.suspendCommand` to
   `suspend-then-hibernate` in its `home.nix`, because hibernation is per-host
-  policy.
+  policy; framework-desktop keeps the plain-suspend default on purpose (see
+  "The desktop wakes up with a dead GPU") and only lengthens the timeouts to
+  600 / 900 / 1200.
 - The wallpaper is a `swaybg` unit (`stewos-wallpaper`); strata draws none.
 - The lock is strata's (`programs.strata.lock`, with `gnomeKeyring` on for the
   same autologin reason as caelestia's), and `lockCommand` is its
@@ -582,8 +584,10 @@ reaches StewOS once it is pushed and `stewctl flake update strata` runs. To try
 local strata work first (optional, and nothing needs to be committed), build
 with `--override-input strata path:/home/caleb/git/strata`.
 
-Things strata does not have yet: a system tray (embermug-tray, the update
-manager's icon), an OSD, and Caelestia's dashboard and sidebar.
+Tray items (embermug-tray, the update manager's icon) live in the
+hold-modifier overlay's "In the background" box, filtered by
+`programs.strata.tray.hidden`; there is no bar tray. Things strata does not
+have yet: an OSD, and Caelestia's dashboard and sidebar.
 
 The shell UI is `caelestia-shell`, and it owns the pieces a Hyprland setup would
 otherwise wire up individually: the locker, idle handling, notifications, the
@@ -956,10 +960,11 @@ image it cannot write.
 `hosts/framework-desktop/configuration.nix` sets `AllowHibernation`,
 `AllowSuspendThenHibernate` and `AllowHybridSleep` to false and turns on
 `security.protectKernelImage`, which adds `nohibernate` to the kernel command
-line; `hosts/framework-desktop/home.nix` retargets caelestia's third idle
-timeout from `suspend-then-hibernate` to plain `suspend`. Both halves are
-needed: without the second, the shell would still ask for a sleep verb systemd
-now refuses, and the machine would never suspend at all.
+line; `hosts/framework-desktop/home.nix` leaves strata's `idle.suspendCommand`
+at its plain `systemctl suspend` default (and, when the host ran caelestia,
+retargeted its third idle timeout the same way). Both halves are needed:
+without the second, the shell would ask for a sleep verb systemd now refuses,
+and the machine would never suspend at all.
 
 Hibernation is therefore **per-host, not shared policy**. framework16 and
 framework13 opt in from their own `configuration.nix`;

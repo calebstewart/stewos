@@ -6,21 +6,29 @@
   ...
 }:
 {
-  home.packages =
-    (with pkgs; [
-      discord
-      gimp
-      signal-desktop
-      spotify
-      opencode
-      nixfmt
-      github-cli
-      glow
-    ])
-    ++ [
-      # From llm-agents.nix rather than nixpkgs, which lags upstream releases.
-      inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code
-    ];
+  home.packages = with pkgs; [
+    discord
+    gimp
+    signal-desktop
+    spotify
+    opencode
+    nixfmt
+    github-cli
+    glow
+  ];
+
+  # Claude Code through home-manager's module rather than home.packages, so
+  # strata can add the hooks it tracks agents with
+  # (programs.strata.agents.claudeCode follows programs.claude-code.enable).
+  # The package is llm-agents' rather than nixpkgs', which lags upstream
+  # releases. mutableSettings merges the declared settings into a writable
+  # ~/.claude/settings.json at each switch instead of linking a read-only one,
+  # so Claude Code can still write to it and what it wrote there survives.
+  programs.claude-code = {
+    enable = true;
+    package = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
+    mutableSettings = true;
+  };
 
   stewos = {
     # The MX Master 4. hardware.logitech.wireless.enable in configuration.nix
@@ -31,6 +39,10 @@
       enable = true;
       modifier = "ALT";
       startLocked = true;
+
+      # strata in caelestia's place, as on framework13. Back to "caelestia"
+      # (or delete the line) to return.
+      shell = "strata";
 
       # wallpaper = pkgs.fetchurl {
       #   url = "https://i.redd.it/uhmtqleyl2sd1.jpeg";
@@ -96,40 +108,37 @@
 
   colorScheme = inputs.nix-colors.colorSchemes.catppuccin-mocha;
 
-  # caelestia's idle chain ends in `suspendThenHibernate`, which is what walked
-  # this machine into the dead-GPU lockup: the hibernate leg cannot succeed here
-  # (see configuration.nix), and the abort takes amdgpu with it. The defaults
-  # live in the plugin's C++, not in QML -- `GeneralIdle` in
-  # plugin/src/Caelestia/Config/generalconfig.hpp. Note that a checkout of the
-  # shell may carry an older QML-based config tree that spells this differently;
-  # the flake input is what builds.
-  #
-  # `["systemctl", "suspend"]` is not exec'd: SessionManager::exec aliases a
-  # two-element systemctl/loginctl invocation to the bare verb and calls logind
-  # over D-Bus, so this lands on the same path the default did.
-  #
-  # Restated in full rather than patched, because `timeouts` is a JSON list --
-  # the module system replaces it, it does not merge element-wise. The delays
-  # are longer than caelestia's 180/300/600 defaults: this machine lives at
-  # home, where an unattended screen is not much of a threat.
-  programs.caelestia.settings.general.idle.timeouts = [
-    {
-      timeout = 600;
-      idleAction = "lock";
-    }
-    {
-      timeout = 900;
-      idleAction = "dpms off";
-      returnAction = "dpms on";
-    }
-    {
-      timeout = 1200;
-      idleAction = [
-        "systemctl"
-        "suspend"
-      ];
-    }
-  ];
+  programs.strata = {
+    # The comms space: these start at login, each in its own unit, and their
+    # windows land in special:comms (Alt+C) by class.
+    spaces.comms.apps = {
+      signal = lib.getExe pkgs.signal-desktop;
+      discord = lib.getExe pkgs.discord;
+    };
+
+    # The research space (Alt+R) is the everyday browser: programs.chromium
+    # below builds Google Chrome, and this is Chrome's default profile, with
+    # its history and extensions, rather than a profile of its own.
+    spaces.research.dataDir = "${config.xdg.configHome}/google-chrome";
+
+    # Longer than strata's 180/300/600 defaults: this machine lives at home,
+    # where an unattended screen is not much of a threat.
+    #
+    # idle.suspendCommand stays at strata's default, plain `systemctl
+    # suspend`. Do not follow framework13 to suspend-then-hibernate here: the
+    # hibernate leg cannot succeed on this machine and the abort takes amdgpu
+    # with it (see configuration.nix). systemd would refuse the request, so the
+    # machine would then never suspend at all.
+    idle = {
+      lockAfter = 600;
+      screenOffAfter = 900;
+      suspendAfter = 1200;
+    };
+
+    # Design mode: agents can show an HTML design beside the session and take
+    # pinned notes on it.
+    agents.design.enable = true;
+  };
 
   # Setup Chrome
   programs.chromium = {
