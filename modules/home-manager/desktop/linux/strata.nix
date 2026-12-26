@@ -77,6 +77,12 @@ in
       # as it was under caelestia (see pkgs/caelestia-shell).
       lock.gnomeKeyring.enable = true;
 
+      # greetd still execs ~/.wayland-session (./hyprland.nix), which does the
+      # --locked-cmd handover itself. This keeps strata's own start command
+      # (session.command, linked at ~/.config/strata/session) the same
+      # session, so nothing that runs it lands on an unlocked desktop.
+      session.startLocked = cfg.startLocked;
+
       # A key strata cannot ship itself: it runs a StewOS package.
       binds.new-uuid = execBind "U" (mkCommandLine {
         package = pkgs.stewos.wl-gen-uuid;
