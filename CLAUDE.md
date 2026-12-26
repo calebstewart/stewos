@@ -554,8 +554,8 @@ Linux backend steps aside rather than being duplicated:
   layout; see "Keys" in strata's README. `linux/bindings.nix` renders nothing
   under strata, and `strata.nix` asserts that no binding a host set for Linux
   is left unrendered. Change keys through `programs.strata.binds.<name>`
-  (`.key`, `.enable = false`); `strata.nix` adds `new-uuid` (`U`) and
-  `vm-menu` (`M`, with rofi) there. Do not route strata's keys back through
+  (`.key`, `.enable = false`); `strata.nix` adds `new-uuid` (`U`)
+  there. Do not route strata's keys back through
   the neutral vocabulary: the actions do not map (columns, projects).
 - `linux/hyprland.nix` does not load hyprsplit, which only the numbered
   workspaces of the stewos keymap use.
