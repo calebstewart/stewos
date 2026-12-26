@@ -109,6 +109,9 @@
   colorScheme = inputs.nix-colors.colorSchemes.catppuccin-mocha;
 
   programs.strata = {
+    # Use the integrated terminal scratch space for a better UI
+    scratch.backend = "panel";
+
     # The comms space: these start at login, each in its own unit, and their
     # windows land in special:comms (Alt+C) by class.
     spaces.comms.apps = {
@@ -138,6 +141,12 @@
     # Design mode: agents can show an HTML design beside the session and take
     # pinned notes on it.
     agents.design.enable = true;
+
+    # Enable remote access through discord
+    agents.remote.enable = true;
+
+    # Two windows visible to the side of the agents in a project
+    layout.sideVisible = 2;
   };
 
   # Setup Chrome
