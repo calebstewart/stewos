@@ -22,7 +22,6 @@ let
   cfg = config.stewos.desktop;
 
   inherit (inputs.self.lib.desktop) mkCommandLine;
-  inherit (inputs.self.lib.rofi) mkModeArgs;
 
   # A strata bind that runs a command, in both of Hyprland's config formats.
   execBind =
@@ -82,12 +81,6 @@ in
       binds = {
         new-uuid = execBind "U" (mkCommandLine {
           package = pkgs.stewos.wl-gen-uuid;
-        });
-      }
-      // lib.optionalAttrs config.stewos.rofi.enable {
-        vm-menu = execBind "M" (mkCommandLine {
-          package = config.stewos.rofi.package;
-          args = mkModeArgs { modes = [ pkgs.stewos.rofi-libvirt ]; };
         });
       };
     };
