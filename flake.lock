@@ -294,11 +294,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1788845323,
-        "narHash": "sha256-DUKzCoCw/rsJ72lLSOVGEVAukAY93Iwweq6WMR4/7Q4=",
+        "lastModified": 1798308668,
+        "narHash": "sha256-IDTAIMYZUj9EZvSqauyclCGr/67YgbCuZdC+ahnRlm0=",
         "owner": "calebstewart",
         "repo": "embermug-tray",
-        "rev": "edc8e276a3d25a8ae0971c82a2308c98b9dace05",
+        "rev": "b9574dbd2a5d716a9d41ee7136fc50bf6c00a749",
         "type": "github"
       },
       "original": {
