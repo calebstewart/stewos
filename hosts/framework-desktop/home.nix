@@ -114,6 +114,9 @@
   colorScheme = inputs.nix-colors.colorSchemes.catppuccin-mocha;
 
   programs.strata = {
+    # Enable audio "ducking" during notification sounds
+    notifications.sound.duckMedia.enable = true;
+
     # Use the integrated terminal scratch space for a better UI
     scratch.backend = "panel";
 

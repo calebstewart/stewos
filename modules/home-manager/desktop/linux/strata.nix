@@ -67,7 +67,7 @@ in
     programs.strata = {
       enable = true;
       modifier = cfg.modifier;
-      palette = config.colorScheme.palette;
+      colors = config.colorScheme.palette;
 
       # strata starts it as `<exe> --working-directory <dir> [-e <command>]`,
       # Alacritty's interface, which is the desktop's default terminal.
