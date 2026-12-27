@@ -83,8 +83,6 @@
         }) orderedNames;
     };
 
-    embermug-tray.enable = true;
-
     git.enable = true;
     delta.enable = true;
     alacritty.enable = true;
@@ -104,6 +102,13 @@
   services.nixos-update-manager = {
     checkInterval = "1h";
     autoBuild = false;
+  };
+
+  services.embermug-tray = {
+    enable = true;
+
+    # use the new tile-based front-end instead of system tray
+    frontend = "strata";
   };
 
   colorScheme = inputs.nix-colors.colorSchemes.catppuccin-mocha;
@@ -145,7 +150,7 @@
     # Enable remote access through discord
     agents.remote.enable = true;
 
-    # Two windows visible to the side of the agents in a project
+    # One side window visible at a time
     layout.sideVisible = 2;
   };
 
