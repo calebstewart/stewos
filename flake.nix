@@ -496,8 +496,16 @@
       # Building the documentation is the check. It evaluates every module tree,
       # every host and every package's meta, and refuses to finish if an option
       # has no description -- which is a good deal more than "does it evaluate".
+      #
+      # The one exception is stewos.elevate, which replaces doas: a mistake
+      # there locks the machine's owner out of root, so its VM test is a check
+      # of its own (pkgs/elevate/vm-test.nix).
       checks.${docsSystem} = {
         inherit docs;
+        elevate = import ./pkgs/elevate/vm-test.nix {
+          pkgs = pkgsFor.${docsSystem};
+          module = ./modules/nixos/elevate.nix;
+        };
       };
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);

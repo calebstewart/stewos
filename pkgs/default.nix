@@ -17,6 +17,7 @@ self: {
   # Packages.
   caelestia-shell = self.callPackage ./caelestia-shell { };
   caelestia-shell-windows = self.callPackage ./caelestia-shell/windows.nix { };
+  elevate = self.callPackage ./elevate { };
   flakedoc = self.callPackage ./flakedoc { };
   gh-actions-language-server = self.callPackage ./gh-actions-language-server { };
   hyprpolkitagent = self.callPackage ./hyprpolkitagent { };

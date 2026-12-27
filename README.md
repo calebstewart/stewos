@@ -159,6 +159,7 @@ Enabled under `stewos.*` in a NixOS configuration.
 | `autologin` | greetd with regreet, logging straight into a session |
 | `containers` | Docker, with Compose and Docker compatibility options |
 | `desktop-services` | Portals, polkit and the services a graphical session needs |
+| `elevate` | `doas` and `run0` without setuid: a root helper asks polkit with the exact command in the prompt, then starts that command as a transient unit |
 | `greeter` | Display manager, as an alternative to `autologin` |
 | `looking-glass` | Looking Glass client for VM display passthrough, with the client config modelled as options |
 | `sshd` | SSH server, with address and port options |
@@ -167,7 +168,8 @@ Enabled under `stewos.*` in a NixOS configuration.
 
 `networking`, `security` and `user` have no enable flag -- they apply
 unconditionally as part of the module set. `security` is what replaces `sudo`
-with `doas`; `user` creates the account described by `stewos.user`.
+with `doas` (the setuid OpenDoas, unless `elevate` takes its place); `user`
+creates the account described by `stewos.user`.
 
 ## Home-Manager Modules
 
@@ -302,7 +304,8 @@ own is enough.
 
 ## Conventions
 
-- Privilege escalation is `doas`, not `sudo`
+- Privilege escalation is `doas`, not `sudo`. On hosts with `stewos.elevate`
+  that `doas` (and `run0`) goes through polkit, with the command in the prompt
 - Git forces SSH URLs for GitHub and signs commits with an SSH key
 - `system.stateVersion` is per-machine; Home-Manager's is shared
 - Platform differences go through `lib.mkIf pkgs.stdenv.isLinux`
