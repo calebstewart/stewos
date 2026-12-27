@@ -1,7 +1,7 @@
 //! The transient unit: starting it as run0 would, watching it, stopping it.
 
 use std::os::fd::{AsFd, OwnedFd};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{SyncSender, TrySendError};
 
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type as MessageType;
@@ -62,34 +62,60 @@ pub fn subscribe(conn: &Connection) -> zbus::Result<()> {
     Ok(())
 }
 
+/// The unique bus name systemd has now. Signals are matched on it, and
+/// checked against it again as they arrive, rather than on the well-known
+/// name: a unicast signal addressed to the helper reaches it whatever its
+/// match rules say, and only the unique name says who sent it.
+fn owner(conn: &Connection) -> zbus::Result<String> {
+    let reply = conn.call_method(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "GetNameOwner",
+        &(DEST,),
+    )?;
+    reply.body().deserialize()
+}
+
 /// Forwards the signals that matter for one unit to `tx`, from a thread of
 /// their own: `JobRemoved` (with the job's path) and any `PropertiesChanged`
 /// on the unit. Installed before the unit is started, so none is missed.
-pub fn watch(conn: &Connection, name: &str, tx: Sender<Event>) -> zbus::Result<()> {
+pub fn watch(conn: &Connection, name: &str, tx: SyncSender<Event>) -> zbus::Result<()> {
+    let owner = owner(conn)?;
     let jobs = MatchRule::builder()
         .msg_type(MessageType::Signal)
-        .sender(DEST)?
+        .sender(owner.as_str())?
         .interface(MANAGER)?
         .member("JobRemoved")?
         .path(PATH)?
         .build();
     let props = MatchRule::builder()
         .msg_type(MessageType::Signal)
-        .sender(DEST)?
+        .sender(owner.as_str())?
         .interface("org.freedesktop.DBus.Properties")?
         .member("PropertiesChanged")?
         .path(unit_path(name))?
         .build();
     let jobs = MessageIterator::for_match_rule(jobs, conn, Some(64))?;
     let props = MessageIterator::for_match_rule(props, conn, Some(64))?;
+    let from_systemd = {
+        let owner = owner.clone();
+        move |msg: &zbus::Message| msg.header().sender().is_some_and(|s| s.as_str() == owner)
+    };
 
     let tx2 = tx.clone();
+    let check = from_systemd.clone();
     std::thread::spawn(move || {
         for msg in jobs {
             let Ok(msg) = msg else { break };
+            if !check(&msg) {
+                continue;
+            }
             let Ok((_, job, _, result)) = msg.body().deserialize::<(u32, OwnedObjectPath, String, String)>() else {
                 continue;
             };
+            // Blocking: the main loop needs this one. A flood of other
+            // units' jobs only slows this thread.
             if tx2.send(Event::JobRemoved { job: job.to_string(), result }).is_err() {
                 break;
             }
@@ -97,7 +123,13 @@ pub fn watch(conn: &Connection, name: &str, tx: Sender<Event>) -> zbus::Result<(
     });
     std::thread::spawn(move || {
         for msg in props {
-            if msg.is_err() || tx.send(Event::UnitChanged).is_err() {
+            let Ok(msg) = msg else { break };
+            if !from_systemd(&msg) {
+                continue;
+            }
+            // Only a nudge to look again; dropping one when the queue is
+            // full loses nothing.
+            if let Err(TrySendError::Disconnected(_)) = tx.try_send(Event::UnitChanged) {
                 break;
             }
         }
@@ -185,6 +217,12 @@ fn get_string(conn: &Connection, name: &str, iface: &str, prop: &str) -> zbus::R
 
 fn get_i32(conn: &Connection, name: &str, iface: &str, prop: &str) -> zbus::Result<i32> {
     Ok(i32::try_from(get(conn, name, iface, prop)?)?)
+}
+
+/// Whether the unit has a job queued or running (its `Job` is not `(0, "/")`).
+pub fn has_job(conn: &Connection, name: &str) -> zbus::Result<bool> {
+    let (id, _): (u32, OwnedObjectPath) = get(conn, name, "org.freedesktop.systemd1.Unit", "Job")?.try_into()?;
+    Ok(id != 0)
 }
 
 /// Whether the unit has finished (after its start job is gone).

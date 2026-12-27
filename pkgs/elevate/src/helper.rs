@@ -15,14 +15,19 @@ use std::time::Duration;
 
 use zbus::blocking::Connection;
 
-use crate::client::inherited;
+use crate::client::{inherited, inherited_value};
 use crate::proto::{self, ClientMsg, Command, Reply, Request, Stdio, FORWARDED_SIGNALS};
-use crate::quote::{display, quote_argv};
+use crate::quote::{display, quote, quote_argv};
 use crate::systemd::{self, Event, Exit, Launch};
 use crate::{polkit, pty, sys};
 
 /// The unit's PATH when the module does not say; `@user@` is the target.
 const DEFAULT_PATH: &str = "/run/wrappers/bin:/etc/profiles/per-user/@user@/bin:/run/current-system/sw/bin";
+
+/// Where the target's terminfo comes from: the system's and the target's
+/// own profile, never a directory the caller names (TERMINFO is not
+/// inherited, see [`crate::client::INHERITED`]).
+const TERMINFO_DIRS: &str = "/run/current-system/sw/share/terminfo:/etc/profiles/per-user/@user@/share/terminfo";
 
 /// A failure to report to the client, with the status it should exit with.
 #[derive(Debug)]
@@ -63,25 +68,25 @@ struct Requester {
     pid: i32,
     uid: u32,
     name: String,
-    /// Held for as long as the request lasts, so `pid` cannot be reused
-    /// while it is in the journal line and the polkit subject.
-    #[allow(dead_code)]
+    /// The client, and the polkit subject. Held for as long as the request
+    /// lasts, so `pid` cannot be reused while it is in the journal line.
+    ///
+    /// The subject is the client and not its parent (the shell): a kept
+    /// authorisation then serves only doas runs polkit considers the same
+    /// client -- same user, same parent, same cgroup, same terminal -- for
+    /// polkit's five minutes, instead of anything the shell starts.
     pidfd: OwnedFd,
-    /// The process polkit decides about: the parent, when it is the same
-    /// user's (so a kept authorisation spans a shell's or nh's several
-    /// calls, as doas's persist did), else the client itself.
-    subject_pid: i32,
-    subject_pidfd: OwnedFd,
-    subject_start: u64,
-    /// "zsh · pid 47990 · pts/3", for the prompt.
+    /// "zsh (pid 47990, pts/3, session-2.scope)", for the prompt. The name
+    /// is the parent's comm, which the parent chose itself: informational,
+    /// never something to decide on.
     from: String,
 }
 
 fn requester(sock: RawFd) -> Result<Requester, Fail> {
     let cred = sys::peer_cred(sock).map_err(|e| Fail::new(format!("SO_PEERCRED: {e}")))?;
-    let pidfd = sys::peer_pidfd(sock)
-        .or_else(|_| sys::pidfd_open(cred.pid))
-        .map_err(|e| Fail::new(format!("no pidfd for the client: {e}")))?;
+    // SO_PEERPIDFD (Linux 6.5) only. A pidfd_open(pid) fallback would be a
+    // pid read and then opened, which is the race the pidfd exists to close.
+    let pidfd = sys::peer_pidfd(sock).map_err(|e| Fail::new(format!("SO_PEERPIDFD: {e}")))?;
     let name = sys::user_by_uid(cred.uid)
         .ok()
         .flatten()
@@ -90,31 +95,14 @@ fn requester(sock: RawFd) -> Result<Requester, Fail> {
 
     let stat = sys::proc_stat(cred.pid).map_err(|e| Fail::new(format!("/proc/{}/stat: {e}", cred.pid)))?;
     let tty = sys::tty_name(stat.tty_nr).unwrap_or_else(|| "no tty".into());
-
-    let mut subject = None;
-    if stat.ppid > 1 && sys::proc_uid(stat.ppid).ok() == Some(cred.uid) {
-        if let (Ok(fd), Ok(pstat)) = (sys::pidfd_open(stat.ppid), sys::proc_stat(stat.ppid)) {
-            // Still the client's parent once the pidfd is held, so the pidfd
-            // is for the process just checked.
-            let still = sys::proc_stat(cred.pid).map(|s| s.ppid == stat.ppid).unwrap_or(false);
-            if still && sys::pidfd_alive(&fd) {
-                subject = Some((stat.ppid, fd, pstat.start_time));
-            }
-        }
-    }
-    let (subject_pid, subject_pidfd, subject_start) = match subject {
-        Some(s) => s,
-        None => (
-            cred.pid,
-            pidfd.try_clone().map_err(|e| Fail::new(e.to_string()))?,
-            stat.start_time,
-        ),
-    };
-
     let from_pid = if stat.ppid > 1 { stat.ppid } else { cred.pid };
-    let from = format!("{} · pid {from_pid} · {tty}", display(&sys::proc_comm(from_pid)));
+    let mut where_ = vec![format!("pid {from_pid}"), tty];
+    if let Some(leaf) = sys::proc_cgroup_leaf(cred.pid) {
+        where_.push(display(&leaf));
+    }
+    let from = format!("{} ({})", quote(&sys::proc_comm(from_pid)), where_.join(", "));
 
-    // Everything above was read about the processes the pidfds hold.
+    // Everything above was read about the process the pidfd holds.
     if !sys::pidfd_alive(&pidfd) {
         return Err(Fail::new("the client exited"));
     }
@@ -123,11 +111,15 @@ fn requester(sock: RawFd) -> Result<Requester, Fail> {
         uid: cred.uid,
         name,
         pidfd,
-        subject_pid,
-        subject_pidfd,
-        subject_start,
         from,
     })
+}
+
+/// A user or group name that can go into the prompt's message as it is:
+/// no `$(`, which polkit would expand, and nothing to escape.
+fn plain_name(name: &str) -> bool {
+    let body = name.strip_suffix('$').unwrap_or(name);
+    !body.is_empty() && body.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// The request, resolved: exactly what will run and exactly what is shown.
@@ -153,15 +145,28 @@ fn plan(req: &Request, target: sys::Passwd, requester: &str, requester_uid: u32,
     }
     let path = path_template.replace("@user@", &target.name);
 
+    if !plain_name(&target.name) || req.group.as_deref().is_some_and(|g| !plain_name(g)) {
+        return Err(Fail::new("user and group names must be plain ([A-Za-z0-9._-])"));
+    }
+
     // systemd changes directory as the target user, where doas would have
     // handed over a directory the process already had. One the target cannot
-    // enter (alice's 0700 home, for `doas -u bob`) would fail the unit, so
-    // the target's home is used instead, and the prompt says which.
-    let cwd = if sys::searchable_by(&req.cwd, &target) {
-        req.cwd.clone()
-    } else {
-        target.home.clone()
-    };
+    // enter (alice's 0700 home, for `doas -u bob`) would fail the unit, and
+    // quietly running somewhere else would run a different command: so it
+    // is refused before anything is asked.
+    if !sys::searchable_by(&req.cwd, &target) {
+        return Err(Fail::new(format!(
+            "{} cannot enter {}: cd somewhere {} can reach{}",
+            target.name,
+            display(&req.cwd),
+            target.name,
+            match req.mode {
+                proto::Mode::Run0 => ", or pass -D",
+                proto::Mode::Doas => "",
+            }
+        )));
+    }
+    let cwd = req.cwd.clone();
 
     let (exec_path, argv) = match &req.command {
         Command::Shell => {
@@ -193,13 +198,14 @@ fn plan(req: &Request, target: sys::Passwd, requester: &str, requester_uid: u32,
         format!("LOGNAME={}", target.name),
         format!("SHELL={}", if target.shell.is_empty() { "/bin/sh" } else { &target.shell }),
         format!("PATH={path}"),
+        format!("TERMINFO_DIRS={}", TERMINFO_DIRS.replace("@user@", &target.name)),
         format!("DOAS_USER={requester}"),
         format!("SUDO_USER={requester}"),
         format!("SUDO_UID={requester_uid}"),
         format!("SUDO_GID={}", sys::user_by_name(requester).ok().flatten().map(|p| p.gid).unwrap_or(requester_uid)),
     ];
     for (k, v) in &req.env {
-        if inherited(k) && !v.contains('\0') {
+        if inherited(k) && inherited_value(v) {
             env.push(format!("{k}={v}"));
         }
     }
@@ -210,23 +216,34 @@ fn plan(req: &Request, target: sys::Passwd, requester: &str, requester_uid: u32,
         env.push(format!("{k}={v}"));
     }
 
+    // The message is what every agent shows, pkttyagent included (which
+    // shows nothing else), so the command is in it: as `$(command_line)`,
+    // which polkitd replaces with the detail's value in one pass -- an
+    // inserted value is not scanned again, so an argument that says
+    // `$(from)` stays those characters. Only plain names (see plain_name)
+    // are written into the template itself.
     let what = match req.command {
         Command::Shell => "Open a shell",
-        Command::Argv(_) => "Run a command",
+        Command::Argv(_) => "Run",
     };
     let mut message = format!("{what} as {}", target.name);
     if let Some(g) = &req.group {
         message.push_str(&format!(" with group {g}"));
     }
+    message.push_str(": $(command_line) in $(directory)");
+    if !req.setenv.is_empty() {
+        message.push_str(", with $(environment)");
+    }
 
     let mut details = HashMap::from([
         ("command_line".to_string(), command_line.clone()),
+        ("arguments".to_string(), argv.len().to_string()),
         ("directory".to_string(), display(&cwd)),
         ("from".to_string(), from.to_string()),
         ("polkit.message".to_string(), message.clone()),
     ]);
     if !req.setenv.is_empty() {
-        let set: Vec<String> = req.setenv.iter().map(|(k, v)| format!("{k}={}", crate::quote::quote(v))).collect();
+        let set: Vec<String> = req.setenv.iter().map(|(k, v)| format!("{k}={}", quote(v))).collect();
         details.insert("environment".into(), set.join(" "));
     }
 
@@ -261,14 +278,39 @@ fn resolve(arg0: &str, cwd: &str, path: &str) -> Option<String> {
         .find(|p| executable(Path::new(p)))
 }
 
+/// How long a client has to send its request after connecting. Without a
+/// limit, a member of wheel could hold any number of root helpers open.
+const REQUEST_TIMEOUT: i64 = 10;
+
+/// Stops the unit when dropped, unless it finished: whatever goes wrong
+/// after the start (a D-Bus error reading its state, a panic, the helper
+/// being stopped) the command does not outlive the request.
+struct UnitGuard<'a> {
+    conn: &'a Connection,
+    name: &'a str,
+    armed: bool,
+}
+
+impl Drop for UnitGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            systemd::stop(self.conn, self.name);
+        }
+    }
+}
+
 fn serve(sock: RawFd) -> Result<(), Fail> {
     let who = requester(sock)?;
 
+    sys::set_recv_timeout(sock, REQUEST_TIMEOUT).map_err(|e| Fail::new(format!("SO_RCVTIMEO: {e}")))?;
     let (req, fds): (Request, Vec<OwnedFd>) = match proto::recv(sock, 3) {
         Ok(Some(x)) => x,
         Ok(None) => return Ok(()),
+        Err(e) if matches!(e.raw_os_error(), Some(libc::EAGAIN)) => return Err(Fail::new("no request in time")),
         Err(e) => return Err(Fail::new(format!("bad request: {e}"))),
     };
+    // From here the client may stay quiet for as long as its command runs.
+    sys::set_recv_timeout(sock, 0).map_err(|e| Fail::new(format!("SO_RCVTIMEO: {e}")))?;
     if req.version != proto::VERSION {
         return Err(Fail::new(format!(
             "client speaks protocol {}, helper {}: the system was switched underneath it, run it again",
@@ -319,7 +361,9 @@ fn serve(sock: RawFd) -> Result<(), Fail> {
         who.name, who.uid, who.pid, plan.user.name, plan.command_line
     );
 
-    let (tx, rx) = mpsc::channel();
+    // Bounded, so a client sending signals as fast as it can cannot grow the
+    // helper's memory; signals beyond the bound are dropped (try_send).
+    let (tx, rx) = mpsc::sync_channel(64);
     systemd::subscribe(&conn)?;
     systemd::watch(&conn, &unit, tx.clone())?;
     watch_client(sock, tx);
@@ -339,11 +383,14 @@ fn serve(sock: RawFd) -> Result<(), Fail> {
             None => systemd::Stdio::Pipe { fds: [&fds[0], &fds[1], &fds[2]] },
         },
     };
+    let mut guard = UnitGuard { conn: &conn, name: &unit, armed: true };
     let job = systemd::start(&conn, &launch)?;
     drop(launch);
-    // systemd holds what it needs now; our copies would keep the client's
-    // pipes and pty open.
-    drop(fds);
+    // Our copies of the client's fds are kept until the start job is done:
+    // for a pty, systemd opens the slave by path only when it runs the
+    // command, and until then the client's copy and ours are all that keep
+    // it from hanging up.
+    let mut fds = Some(fds);
 
     let mut job_done = false;
     loop {
@@ -354,22 +401,34 @@ fn serve(sock: RawFd) -> Result<(), Fail> {
                     eprintln!("{unit}: start job {result}");
                 }
             }
-            Ok(Event::JobRemoved { .. }) | Ok(Event::UnitChanged) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Ok(Event::JobRemoved { .. }) | Ok(Event::UnitChanged) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // JobRemoved can be lost (a full match queue): the unit
+                // having no job any more says the same.
+                if !job_done && !systemd::has_job(&conn, &unit)? {
+                    job_done = true;
+                }
+            }
             Ok(Event::Signal(sig)) => {
                 if FORWARDED_SIGNALS.contains(&sig) {
                     let _ = systemd::kill(&conn, &unit, sig);
                 }
             }
             Ok(Event::ClientGone) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                // As run0 does when it is killed: the command goes with it.
-                systemd::stop(&conn, &unit);
+                // As run0 does when it is killed: the command goes with it
+                // (the guard stops the unit).
                 return Ok(());
             }
         }
-        if job_done && systemd::finished(&conn, &unit)? {
-            break;
+        if job_done {
+            drop(fds.take());
+            if systemd::finished(&conn, &unit)? {
+                break;
+            }
         }
     }
+    drop(fds);
+    guard.armed = false;
 
     let reply = match systemd::exit(&conn, &unit)? {
         Exit::Exited(status) => Reply::Exited { status },
@@ -400,7 +459,10 @@ fn authorize(conn: &Connection, sock: RawFd, who: &Requester, plan: &Plan, inter
         let done = done.clone();
         std::thread::spawn(move || {
             while !done.load(std::sync::atomic::Ordering::SeqCst) {
-                let mut p = libc::pollfd { fd: sock, events: libc::POLLIN | libc::POLLRDHUP, revents: 0 };
+                // Only the hang-up: asking for POLLIN would wake this loop
+                // without pause for a client that sends early. POLLHUP and
+                // POLLERR are reported whether asked for or not.
+                let mut p = libc::pollfd { fd: sock, events: libc::POLLRDHUP, revents: 0 };
                 let n = unsafe { libc::poll(&mut p, 1, 200) };
                 if n > 0 && p.revents & (libc::POLLHUP | libc::POLLRDHUP | libc::POLLERR) != 0 {
                     polkit::cancel(&conn, &cancel_id);
@@ -410,12 +472,7 @@ fn authorize(conn: &Connection, sock: RawFd, who: &Requester, plan: &Plan, inter
         })
     };
 
-    let subject = polkit::Subject {
-        pidfd: &who.subject_pidfd,
-        pid: who.subject_pid,
-        start_time: who.subject_start,
-        uid: who.uid,
-    };
+    let subject = polkit::Subject { pidfd: &who.pidfd, uid: who.uid };
     let outcome = polkit::check(conn, &subject, &plan.details, interactive, &cancel_id);
     done.store(true, std::sync::atomic::Ordering::SeqCst);
     let _ = watcher.join();
@@ -436,11 +493,11 @@ fn authorize(conn: &Connection, sock: RawFd, who: &Requester, plan: &Plan, inter
 }
 
 /// Reads the client's messages after the request, from a thread of its own.
-fn watch_client(sock: RawFd, tx: mpsc::Sender<Event>) {
+fn watch_client(sock: RawFd, tx: mpsc::SyncSender<Event>) {
     std::thread::spawn(move || loop {
         match proto::recv::<ClientMsg>(sock, 0) {
             Ok(Some((ClientMsg::Signal { signal }, _))) => {
-                if tx.send(Event::Signal(signal)).is_err() {
+                if let Err(mpsc::TrySendError::Disconnected(_)) = tx.try_send(Event::Signal(signal)) {
                     return;
                 }
             }
@@ -475,7 +532,12 @@ mod tests {
             user: None,
             group: None,
             cwd: "/tmp".into(),
-            env: vec![("TERM".into(), "xterm".into()), ("LD_PRELOAD".into(), "/tmp/evil.so".into())],
+            env: vec![
+                ("TERM".into(), "xterm".into()),
+                ("LD_PRELOAD".into(), "/tmp/evil.so".into()),
+                ("LANG".into(), "/tmp/evil".into()),
+                ("TERMINFO".into(), "/tmp/terminfo".into()),
+            ],
             setenv: vec![],
             stdio: Stdio::Pipe,
             umask: 0o022,
@@ -496,7 +558,8 @@ mod tests {
         assert_eq!(p.argv, vec!["sh", "-c", "echo hi"]);
         assert_eq!(p.command_line, format!("{} -c 'echo hi'", p.exec_path));
         assert_eq!(p.details["command_line"], p.command_line);
-        assert_eq!(p.message, "Run a command as root");
+        assert_eq!(p.message, "Run as root: $(command_line) in $(directory)");
+        assert_eq!(p.details["arguments"], "3");
     }
 
     #[test]
@@ -512,9 +575,11 @@ mod tests {
     fn only_allowlisted_variables_are_inherited() {
         let p = plan(&req(Command::Shell), root(), "caleb", 1000, "", "/x").unwrap();
         assert!(p.env.contains(&"TERM=xterm".to_string()));
+        assert!(p.env.contains(&"TERMINFO_DIRS=/run/current-system/sw/share/terminfo:/etc/profiles/per-user/root/share/terminfo".to_string()));
         assert!(!p.env.iter().any(|e| e.starts_with("LD_PRELOAD")));
+        assert!(!p.env.iter().any(|e| e.starts_with("LANG=") || e.starts_with("TERMINFO=")));
         assert!(p.env.contains(&"DOAS_USER=caleb".to_string()));
-        assert_eq!(p.message, "Open a shell as root");
+        assert_eq!(p.message, "Open a shell as root: $(command_line) in $(directory)");
         assert!(!p.details.contains_key("environment"));
     }
 
@@ -525,10 +590,11 @@ mod tests {
         let p = plan(&r, root(), "caleb", 1000, "", "/x").unwrap();
         assert_eq!(p.details["environment"], "FOO='a b'");
         assert!(p.env.contains(&"FOO=a b".to_string()));
+        assert!(p.message.ends_with(", with $(environment)"));
     }
 
     #[test]
-    fn an_unreachable_directory_becomes_the_targets_home() {
+    fn an_unreachable_directory_is_refused() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("elevate-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -536,13 +602,24 @@ mod tests {
         let other = sys::Passwd { name: "nobody-here".into(), uid: 4242, gid: 4242, home: "/var/empty".into(), shell: "/bin/sh".into() };
         let mut r = req(Command::Shell);
         r.cwd = dir.to_str().unwrap().into();
-        let p = plan(&r, other, "caleb", 1000, "", "/x").unwrap();
-        assert_eq!(p.cwd, "/var/empty");
-        assert_eq!(p.details["directory"], "/var/empty");
+        let Err(Fail(msg, _)) = plan(&r, other, "caleb", 1000, "", "/x") else { panic!() };
+        assert!(msg.contains("nobody-here cannot enter"), "{msg}");
         // root can go anywhere.
         let p = plan(&r, root(), "caleb", 1000, "", "/x").unwrap();
         assert_eq!(p.cwd, r.cwd);
         std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn names_in_the_message_are_plain() {
+        assert!(plain_name("wheel"));
+        assert!(plain_name("svc-x.y_z"));
+        assert!(plain_name("HOST$"));
+        assert!(!plain_name("$(command_line)"));
+        assert!(!plain_name(""));
+        let mut r = req(Command::Shell);
+        r.group = Some("a$(from)".into());
+        assert!(plan(&r, root(), "caleb", 1000, "", "/x").is_err());
     }
 
     #[test]

@@ -17,21 +17,26 @@ use crate::proto::{self, ClientMsg, Mode, Reply, Request, Stdio};
 use crate::pty::{self, Raw};
 use crate::{polkit, sys};
 
-/// Inherited variables the client offers. The helper filters again against
-/// its own copy of this list; this one only keeps the request small.
-pub const INHERITED: &[&str] = &[
-    "TERM",
-    "COLORTERM",
-    "TERMINFO",
-    "TERMINFO_DIRS",
-    "LANG",
-    "LANGUAGE",
-    "NIX_PATH",
-    "SSH_AUTH_SOCK",
-];
+/// Inherited variables the client offers. The helper filters again with
+/// the same functions; the client's filtering only keeps the request small.
+///
+/// Only names a terminal and a locale: nothing that names a file or a
+/// socket (TERMINFO, NIX_PATH, SSH_AUTH_SOCK), because the prompt does not
+/// show inherited variables and anything that points root at a path the
+/// caller chose would be a hidden part of the command. Those are passed
+/// explicitly (`env VAR=... cmd`, `run0 --setenv`), and then the prompt
+/// shows them. The helper sets TERMINFO_DIRS itself.
+pub const INHERITED: &[&str] = &["TERM", "COLORTERM", "LANG", "LANGUAGE"];
 
 pub fn inherited(name: &str) -> bool {
     INHERITED.contains(&name) || (name.starts_with("LC_") && cli::valid_env_name(name))
+}
+
+/// Whether an inherited variable's value is passed on. A terminal or locale
+/// name is short printable ASCII; `/` would let `TERM=../../tmp/x` or
+/// `LANG=/tmp/x` name a file to load, and `%` is glibc's locale-path syntax.
+pub fn inherited_value(value: &str) -> bool {
+    value.len() <= 64 && value.bytes().all(|b| (0x21..=0x7e).contains(&b) && b != b'/' && b != b'%')
 }
 
 const PKTTYAGENT: &str = match option_env!("ELEVATE_PKTTYAGENT") {
@@ -78,13 +83,20 @@ pub fn main(mode: Mode, args: Vec<OsString>) -> i32 {
     }
 }
 
-/// `doas -L`: drop this session's kept authorisations.
+/// `doas -L`: drop this session's kept authorisations, and say what it
+/// cannot drop. An authorisation given through a terminal prompt is scoped
+/// to the process pkttyagent was started for, and polkit lets no one revoke
+/// those; they lapse after five minutes, and only serve other doas runs
+/// from the same parent process, cgroup and terminal.
 fn revoke() -> Result<(), String> {
+    const NOTE: &str = "authorisations given at a terminal prompt cannot be revoked; they lapse within five minutes";
     let conn = zbus::blocking::Connection::system().map_err(|e| e.to_string())?;
-    let session = logind_session(&conn)
-        .or_else(|| std::env::var("XDG_SESSION_ID").ok())
-        .ok_or("not in a login session")?;
-    polkit::revoke_session(&conn, &session).map_err(|e| e.to_string())
+    let Some(session) = logind_session(&conn) else {
+        return Err(format!("not in a login session: {NOTE}"));
+    };
+    polkit::revoke_session(&conn, &session).map_err(|e| e.to_string())?;
+    eprintln!("doas: revoked this session's authorisations ({NOTE})");
+    Ok(())
 }
 
 /// Our logind session's id, if we are in one.
@@ -137,7 +149,7 @@ fn run(mode: Mode, inv: Invocation) -> Result<i32, String> {
         return Err(format!("the working directory must be absolute: {cwd}"));
     }
 
-    let env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| inherited(k)).collect();
+    let env: Vec<(String, String)> = std::env::vars().filter(|(k, v)| inherited(k) && inherited_value(v)).collect();
     let here: HashMap<String, String> = std::env::vars().collect();
     let mut setenv = Vec::new();
     for (k, v) in inv.setenv {
@@ -274,18 +286,10 @@ fn connect() -> io::Result<OwnedFd> {
     }
 }
 
-/// The process polkit will be asked about: our parent when it is ours too
-/// (the shell, nh), so one authentication covers its next few elevations
-/// as doas's `persist` did; otherwise ourselves. The helper makes the same
-/// choice from what it reads itself; this is only for pkttyagent.
+/// The process polkit will be asked about: the client itself, which is
+/// what the helper reads from SO_PEERPIDFD. This is only for pkttyagent.
 fn subject_pid() -> i32 {
-    let me = unsafe { libc::getuid() };
-    let parent = unsafe { libc::getppid() };
-    if parent > 1 && sys::proc_uid(parent).ok() == Some(me) {
-        parent
-    } else {
-        std::process::id() as i32
-    }
+    std::process::id() as i32
 }
 
 fn has_tty() -> bool {

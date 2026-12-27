@@ -60,14 +60,6 @@ pub fn peer_pidfd(sock: RawFd) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-pub fn pidfd_open(pid: i32) -> io::Result<OwnedFd> {
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
-}
-
 /// Whether the process a pidfd refers to is still running. While it is, its
 /// pid cannot have been reused, so what was read from /proc/<pid> before
 /// this returned true was read about that process.
@@ -86,7 +78,6 @@ pub fn pidfd_alive(fd: &OwnedFd) -> bool {
 pub struct ProcStat {
     pub ppid: i32,
     pub tty_nr: u32,
-    pub start_time: u64,
 }
 
 pub fn proc_stat(pid: i32) -> io::Result<ProcStat> {
@@ -109,7 +100,6 @@ pub fn proc_stat(pid: i32) -> io::Result<ProcStat> {
     Ok(ProcStat {
         ppid: parse(field(4)?)? as i32,
         tty_nr: parse(field(7)?)? as u32,
-        start_time: parse(field(22)?)? as u64,
     })
 }
 
@@ -119,15 +109,28 @@ pub fn proc_comm(pid: i32) -> String {
         .unwrap_or_else(|_| "?".into())
 }
 
-/// The real uid in /proc/<pid>/status.
-pub fn proc_uid(pid: i32) -> io::Result<u32> {
-    let status = fs::read_to_string(format!("/proc/{pid}/status"))?;
-    status
-        .lines()
-        .find_map(|l| l.strip_prefix("Uid:"))
-        .and_then(|l| l.split_whitespace().next())
-        .and_then(|u| u.parse().ok())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no Uid in status"))
+/// The last component of a process's cgroup v2 path (`app-zsh-1234.scope`,
+/// `session-2.scope`), for the prompt. The caller cannot choose it the way
+/// it chooses its comm, short of systemd starting it in a unit so named.
+pub fn proc_cgroup_leaf(pid: i32) -> Option<String> {
+    let cgroup = fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    let path = cgroup.lines().find_map(|l| l.strip_prefix("0::"))?;
+    path.rsplit('/').next().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// A receive timeout on a socket; zero turns it off.
+pub fn set_recv_timeout(fd: RawFd, secs: i64) -> io::Result<()> {
+    let tv = libc::timeval { tv_sec: secs, tv_usec: 0 };
+    check(unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_RCVTIMEO,
+            &tv as *const _ as *const _,
+            mem::size_of::<libc::timeval>() as libc::socklen_t,
+        )
+    })?;
+    Ok(())
 }
 
 /// A controlling terminal's name from stat's `tty_nr`, for the prompt.
@@ -370,6 +373,9 @@ mod tests {
         let me = std::process::id() as i32;
         let st = proc_stat(me).unwrap();
         assert_eq!(st.ppid, unsafe { libc::getppid() });
-        assert_eq!(proc_uid(me).unwrap(), unsafe { libc::getuid() });
+        // a build sandbox may have no cgroup v2 entry; only check the shape.
+        if let Some(leaf) = proc_cgroup_leaf(me) {
+            assert!(!leaf.contains('/'));
+        }
     }
 }

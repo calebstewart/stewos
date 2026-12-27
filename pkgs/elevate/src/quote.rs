@@ -4,9 +4,17 @@
 //! so nothing in an argument may hide or disguise another part of it: no
 //! control characters (a newline that starts a fake second line, an escape
 //! sequence), no bidi overrides or zero-width characters that make
-//! `/etc/hosts\u{202e}txt.` read as `/etc/hosts.txt`. Anything like that is
-//! written as a `$'...'` escape, so the line is still valid to paste into a
-//! shell and says exactly which bytes will be run. Nothing is truncated.
+//! `/etc/hosts\u{202e}txt.` read as `/etc/hosts.txt`, no right-to-left
+//! letters that reorder their neighbours, no blanks that are not a space, no
+//! combining marks stacked on a slash, no `а` that is not an `a`.
+//!
+//! Rather than a table of the Unicode that is dangerous (which would always
+//! be one release behind), everything outside printable ASCII is escaped:
+//! `\uXXXX` says exactly which code point it is. A run of three or more
+//! spaces is escaped too, so a column of blanks cannot push the rest of an
+//! argument off the edge of a dialog. The result is still valid to paste
+//! into bash or zsh and names exactly the bytes that will run. Nothing is
+//! truncated.
 
 /// One argument, quoted for a POSIX shell.
 pub fn quote(arg: &str) -> String {
@@ -14,18 +22,31 @@ pub fn quote(arg: &str) -> String {
     if !arg.is_empty() && !arg.starts_with('#') && arg.chars().all(|c| is_bare(c) || c == '#') {
         return arg.to_string();
     }
-    if !arg.chars().any(needs_escape) {
+    if !needs_escape(arg) {
         return format!("'{}'", arg.replace('\'', r"'\''"));
     }
+    let chars: Vec<char> = arg.chars().collect();
     let mut out = String::from("$'");
-    for c in arg.chars() {
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == ' ' {
+            let run = chars[i..].iter().take_while(|&&c| c == ' ').count();
+            if run >= SPACE_RUN {
+                out.push_str(&r"\x20".repeat(run));
+            } else {
+                out.push_str(&" ".repeat(run));
+            }
+            i += run;
+            continue;
+        }
         match c {
             '\\' => out.push_str(r"\\"),
             '\'' => out.push_str(r"\'"),
             '\n' => out.push_str(r"\n"),
             '\t' => out.push_str(r"\t"),
             '\r' => out.push_str(r"\r"),
-            c if needs_escape(c) => {
+            c if !printable(c) => {
                 let n = c as u32;
                 if n < 0x80 {
                     out.push_str(&format!(r"\x{n:02x}"));
@@ -37,6 +58,7 @@ pub fn quote(arg: &str) -> String {
             }
             c => out.push(c),
         }
+        i += 1;
     }
     out.push('\'');
     out
@@ -53,63 +75,29 @@ pub fn quote_argv<S: AsRef<str>>(argv: &[S]) -> String {
 /// Free text (a directory, a process name) for a detail line: the same
 /// escaping, without quotes around something harmless.
 pub fn display(text: &str) -> String {
-    if text.chars().any(needs_escape) {
+    if needs_escape(text) {
         quote(text)
     } else {
         text.to_string()
     }
 }
 
+/// Spaces in a row from which they are written as `\x20`.
+const SPACE_RUN: usize = 3;
+
 /// Characters that need no quoting at all.
 fn is_bare(c: char) -> bool {
     c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)
 }
 
-/// Characters that are never written as themselves.
-fn needs_escape(c: char) -> bool {
-    let n = c as u32;
-    // C0 controls, DEL and C1 controls.
-    if n < 0x20 || (0x7f..=0x9f).contains(&n) {
-        return true;
-    }
-    is_invisible(n)
+/// Printable ASCII, the only thing written as itself.
+fn printable(c: char) -> bool {
+    (' '..='~').contains(&c)
 }
 
-/// Unicode's format characters (category Cf: bidi controls, zero-width
-/// joiners and spaces, the BOM, tags), the line and paragraph separators, and
-/// the few other code points that render as nothing. Listed by hand rather
-/// than taken from a crate: the set is small and changes rarely, and this is
-/// the one table the helper's honesty depends on, so it should be read.
-fn is_invisible(n: u32) -> bool {
-    const RANGES: &[(u32, u32)] = &[
-        (0x00ad, 0x00ad), // soft hyphen
-        (0x034f, 0x034f), // combining grapheme joiner
-        (0x061c, 0x061c), // arabic letter mark
-        (0x0600, 0x0605),
-        (0x06dd, 0x06dd),
-        (0x070f, 0x070f),
-        (0x0890, 0x0891),
-        (0x08e2, 0x08e2),
-        (0x115f, 0x1160), // hangul fillers
-        (0x17b4, 0x17b5),
-        (0x180b, 0x180f), // mongolian variation selectors, vowel separator
-        (0x200b, 0x200f), // zero-width space/joiners, LRM, RLM
-        (0x2028, 0x2029), // line and paragraph separators
-        (0x202a, 0x202e), // bidi embeddings and overrides
-        (0x2060, 0x206f), // word joiner, invisible operators, bidi isolates
-        (0x3164, 0x3164), // hangul filler
-        (0xfe00, 0xfe0f), // variation selectors
-        (0xfeff, 0xfeff), // BOM
-        (0xffa0, 0xffa0), // halfwidth hangul filler
-        (0xfff9, 0xfffb), // interlinear annotations
-        (0x110bd, 0x110bd),
-        (0x110cd, 0x110cd),
-        (0x13430, 0x1343f),
-        (0x1bca0, 0x1bca3),
-        (0x1d173, 0x1d17a),
-        (0xe0000, 0xe0fff), // tags, variation selectors supplement
-    ];
-    RANGES.iter().any(|&(lo, hi)| (lo..=hi).contains(&n))
+/// Whether the text needs the `$'...'` form.
+fn needs_escape(text: &str) -> bool {
+    !text.chars().all(printable) || text.contains(&" ".repeat(SPACE_RUN))
 }
 
 #[cfg(test)]
@@ -130,7 +118,6 @@ mod tests {
         assert_eq!(quote("it's"), r"'it'\''s'");
         assert_eq!(quote(""), "''");
         assert_eq!(quote("$(reboot)"), "'$(reboot)'");
-        assert_eq!(quote("naïve"), "'naïve'");
     }
 
     #[test]
@@ -150,6 +137,24 @@ mod tests {
         assert_eq!(quote("\u{feff}ls"), r"$'\ufeffls'");
         assert_eq!(quote("x\u{e0041}"), r"$'x\U000e0041'");
         assert_eq!(quote("a\u{2028}b"), r"$'a\u2028b'");
+    }
+
+    #[test]
+    fn everything_outside_ascii_is_escaped() {
+        assert_eq!(quote("naïve"), r"$'na\u00efve'");
+        // Cyrillic а in place of a Latin a.
+        assert_eq!(quote("/etc/p\u{430}sswd"), r"$'/etc/p\u0430sswd'");
+        // right-to-left letters, a no-break space, a combining mark.
+        assert_eq!(quote("\u{5d0}b"), r"$'\u05d0b'");
+        assert_eq!(quote("a\u{a0}b"), r"$'a\u00a0b'");
+        assert_eq!(quote("/\u{338}"), r"$'/\u0338'");
+    }
+
+    #[test]
+    fn long_runs_of_spaces_are_counted() {
+        assert_eq!(quote("a  b"), "'a  b'");
+        assert_eq!(quote("a    b"), r"$'a\x20\x20\x20\x20b'");
+        assert_eq!(display("/tmp/a   b"), r"$'/tmp/a\x20\x20\x20b'");
     }
 
     #[test]

@@ -15,11 +15,11 @@ const IFACE: &str = "org.freedesktop.PolicyKit1.Authority";
 /// CheckAuthorization's flag asking polkit to authenticate if it must.
 const ALLOW_USER_INTERACTION: u32 = 1;
 
-/// The process polkit decides about.
+/// The process polkit decides about: the client, by the pidfd the kernel
+/// gave the helper for it. There is no pid-and-start-time fallback; that
+/// form can be raced, and every polkit this module runs with takes pidfds.
 pub struct Subject<'a> {
     pub pidfd: &'a OwnedFd,
-    pub pid: i32,
-    pub start_time: u64,
     pub uid: u32,
 }
 
@@ -43,9 +43,7 @@ pub fn check(
     cancellation_id: &str,
 ) -> zbus::Result<Outcome> {
     let flags = if interactive { ALLOW_USER_INTERACTION } else { 0 };
-    // A pidfd subject first (polkit 124+): polkit then needs no pid and
-    // start time, which a process can race. Older polkit refuses the key.
-    let by_pidfd: HashMap<&str, Value> = HashMap::from([
+    let subject: HashMap<&str, Value> = HashMap::from([
         ("pidfd", Value::Fd(Fd::from(subject.pidfd.as_fd()))),
         ("uid", Value::I32(subject.uid as i32)),
     ]);
@@ -54,27 +52,8 @@ pub fn check(
         PATH,
         Some(IFACE),
         "CheckAuthorization",
-        &(("unix-process", by_pidfd), ACTION, details, flags, cancellation_id),
-    );
-    let reply = match reply {
-        // Not knowing the key is an error before any prompt; a cancelled
-        // prompt is not retried.
-        Err(zbus::Error::MethodError(ref name, _, _)) if !name.as_str().starts_with("org.freedesktop.PolicyKit1.Error.Cancelled") => {
-            let by_pid: HashMap<&str, Value> = HashMap::from([
-                ("pid", Value::U32(subject.pid as u32)),
-                ("start-time", Value::U64(subject.start_time)),
-                ("uid", Value::I32(subject.uid as i32)),
-            ]);
-            conn.call_method(
-                Some(DEST),
-                PATH,
-                Some(IFACE),
-                "CheckAuthorization",
-                &(("unix-process", by_pid), ACTION, details, flags, cancellation_id),
-            )?
-        }
-        other => other?,
-    };
+        &(("unix-process", subject), ACTION, details, flags, cancellation_id),
+    )?;
     let (authorized, challenge, result): (bool, bool, HashMap<String, String>) = reply.body().deserialize()?;
     Ok(if authorized {
         Outcome::Yes
@@ -92,7 +71,9 @@ pub fn cancel(conn: &Connection, cancellation_id: &str) {
 }
 
 /// Forgets every kept authorisation of a session (`doas -L`). Any process
-/// may do this for its own session.
+/// may do this for its own session, and only for it. Authorisations kept
+/// by an agent registered for a single process (pkttyagent) are scoped to
+/// that process instead; polkit lets nobody revoke those, and they expire.
 pub fn revoke_session(conn: &Connection, session_id: &str) -> zbus::Result<()> {
     let subject: HashMap<&str, Value> = HashMap::from([("session-id", Value::from(session_id))]);
     conn.call_method(

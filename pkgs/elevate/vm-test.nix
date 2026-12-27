@@ -3,21 +3,28 @@
 # alice is in wheel and has a polkit rule saying yes, which also logs the
 # details the helper passed, so the prompt's content is checked without a
 # graphical agent. carol is in wheel with no such rule, so she gets the real
-# prompt: pkttyagent in a pty, driven by expect. bob is not in wheel.
+# prompt: pkttyagent in a pty, driven by expect. bob is not in wheel. The
+# `fallback` node checks keepSetuidFallback's renamed wrapper.
 #
 # Run with `nix build .#checks.x86_64-linux.elevate -L`.
 { pkgs, module }:
 let
   # carol's first doas asks for her password through pkttyagent, on the pty
-  # expect gives her; the second runs on the kept authorisation, with -n.
-  # The output is checked by the test script.
+  # expect gives her, and the prompt must name the command. The second runs
+  # on the kept authorisation, with -n: same parent, same terminal. The third
+  # has a different parent, so the authorisation is not its. The output is
+  # checked by the test script.
   carolPrompt = pkgs.writeText "carol.exp" ''
     set timeout 30
     # setpriv rather than su: shadow's `su -c` leaves the command without a
     # controlling terminal, and pkttyagent (like any password prompt) needs
     # /dev/tty. setpriv only changes credentials, so expect's pty stays it.
-    spawn setpriv --reuid=carol --regid=users --init-groups sh -c "cd /tmp; doas id -u; doas -n id -un"
-    expect "Run a command as root" {} timeout { exit 4 }
+    # The sleep: polkit only counts a sibling as the same subject when both
+    # started after their terminal was created, measured against a boot time
+    # in whole seconds, so a process less than a second younger than its pty
+    # looks older than it.
+    spawn setpriv --reuid=carol --regid=users --init-groups sh -c "sleep 2; cd /tmp; doas id -u; doas -n id -un; sh -c 'doas -n true 2>/dev/null' || echo other-parent-refused"
+    expect "Run as root: /run/current-system/sw/bin/id -u in /tmp" {} timeout { exit 4 }
     expect "Choose identity" { send "2\r" } timeout { exit 5 }
     # pkttyagent turns echo off with TCSAFLUSH after printing the prompt,
     # which would discard an answer typed too soon.
@@ -33,6 +40,18 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "stewos-elevate";
+
+  nodes.fallback =
+    { pkgs, ... }:
+    {
+      imports = [ module ];
+      stewos.elevate = {
+        enable = true;
+        package = pkgs.stewos.elevate;
+        keepSetuidFallback = true;
+      };
+      security.doas.extraRules = [ { groups = [ "wheel" ]; } ];
+    };
 
   nodes.machine =
     { pkgs, ... }:
@@ -62,9 +81,10 @@ pkgs.testers.runNixOSTest {
         polkit.addRule(function(action, subject) {
           if (action.id == "art.calebstew.stewos.elevate" && subject.user == "alice") {
             // polkit.log is filtered at polkitd's default log level.
-            polkit.spawn(["/run/current-system/sw/bin/logger", "-t", "elevate-test", "cmd=[" + action.lookup("command_line") + "] dir=[" +
-              action.lookup("directory") + "] from=[" + action.lookup("from") + "] env=[" +
-              action.lookup("environment") + "]"]);
+            polkit.spawn(["/run/current-system/sw/bin/logger", "-t", "elevate-test", "cmd=[" + action.lookup("command_line") + "] args=[" +
+              action.lookup("arguments") + "] dir=[" + action.lookup("directory") + "] from=[" +
+              action.lookup("from") + "] env=[" + action.lookup("environment") + "] msg=[" +
+              action.lookup("polkit.message") + "]"]);
             return polkit.Result.YES;
           }
         });
@@ -83,6 +103,7 @@ pkgs.testers.runNixOSTest {
     def alice(cmd):
         return machine.succeed(as_user("alice", cmd))
 
+    start_all()
     machine.wait_for_unit("multi-user.target")
     machine.wait_for_unit("stewos-elevate.socket")
 
@@ -91,10 +112,24 @@ pkgs.testers.runNixOSTest {
         machine.succeed("readlink -f $(command -v run0) | grep -q stewos-elevate")
         machine.fail("test -e /run/wrappers/bin/doas")
 
+    with subtest("keepSetuidFallback keeps OpenDoas as doas-setuid"):
+        fallback.wait_for_unit("multi-user.target")
+        fallback.succeed("test -u /run/wrappers/bin/doas-setuid")
+        fallback.fail("test -e /run/wrappers/bin/doas")
+        fallback.succeed("readlink -f $(command -v doas) | grep -q stewos-elevate")
+
     with subtest("a command runs as root"):
         assert alice("doas id -u").strip() == "0"
-        assert alice("doas -u bob id -un").strip() == "bob"
+        assert alice("cd /tmp && doas -u bob id -un").strip() == "bob"
         assert alice("cd /tmp && doas pwd").strip() == "/tmp"
+
+    with subtest("relative commands resolve in the real /tmp"):
+        alice("cd /tmp && printf '#!/bin/sh\necho ran\n' > t.sh && chmod +x t.sh")
+        assert alice("cd /tmp && doas ./t.sh").strip() == "ran"
+
+    with subtest("a directory the target cannot enter is refused, not replaced"):
+        out = machine.fail(as_user("alice", "doas -u bob true 2>&1"))
+        assert "bob cannot enter /home/alice" in out, out
 
     with subtest("exit status and signals come back"):
         machine.succeed(as_user("alice", "doas sh -c 'exit 7'; test $? = 7"))
@@ -111,10 +146,16 @@ pkgs.testers.runNixOSTest {
         assert alice("echo 'id -u' | doas -s").strip() == "0"
 
     with subtest("the environment is fresh plus the allowlist"):
-        env = alice("FOO=1 TERM=xterm-test doas env")
+        env = alice("FOO=1 TERM=xterm-test TERMINFO=/tmp/ti LANG=/tmp/loc NIX_PATH=x=/tmp doas env")
         assert "TERM=xterm-test" in env, env
         assert "DOAS_USER=alice" in env, env
-        assert "FOO=1" not in env, env
+        # PAM's session environment (/etc/pam/environment) then sets PATH and
+        # TERMINFO_DIRS from the system's own profile, over the helper's.
+        assert "/tmp/" not in env, env
+        # LANG and NIX_PATH come from the system too; only the caller's
+        # values must not.
+        for hidden in ["FOO=1", "TERMINFO=/tmp/ti", "LANG=/tmp/loc", "NIX_PATH=x=/tmp"]:
+            assert hidden not in env.splitlines(), env
         env = alice("run0 --setenv=FOO=bar --pipe env")
         assert "FOO=bar" in env, env
 
@@ -125,6 +166,9 @@ pkgs.testers.runNixOSTest {
         assert "cmd=[/run/current-system/sw/bin/printf %s $'a\\nb']" in journal, journal
         assert "dir=[/tmp]" in journal, journal
         assert "env=[FOO=bar]" in journal, journal
+        assert "args=[2]" in journal, journal
+        assert "msg=[Run as root: $(command_line) in $(directory)]" in journal, journal
+        assert re.search(r"from=\[\S+ \(pid \d+, no tty", journal), journal
 
     with subtest("killing the client stops the command"):
         machine.succeed(as_user("alice", "doas sleep 1000 >/dev/null 2>&1 &"))
@@ -150,7 +194,8 @@ pkgs.testers.runNixOSTest {
         # pkttyagent colours its banner.
         lines = [re.sub(r"\x1b\[[0-9;]*m", "", l).strip() for l in out.splitlines()]
         # id -u after the password; id -un with -n, so no second prompt.
-        assert lines[-2:] == ["0", "root"], repr(out)
         assert out.count("Password:") == 1, repr(out)
+        assert lines[-1] == "other-parent-refused", repr(out)
+        assert lines[-3:-1] == ["0", "root"], repr(out)
   '';
 }

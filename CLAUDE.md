@@ -326,24 +326,65 @@ Things that are the way they are on purpose:
   and the request is a closed schema (`deny_unknown_fields`, no unit
   properties). Do not add a field that reaches the unit without also reaching
   the prompt.
-- **The command line is escaped, never truncated** (`src/quote.rs`): C0/C1
-  controls, DEL and Unicode format characters (bidi overrides, zero-width)
-  become `$'…'`, so `/etc/hosts\u202etxt.` cannot read as `/etc/hosts.txt`.
-- **The polkit subject is the client's parent** when it is the same user's,
-  with `auth_admin_keep`: one authentication covers the shell's (or nh's)
-  elevations for polkit's five minutes, as doas's `persist` did. `doas -L`
-  revokes the session's kept authorisations.
+- **The command is in the message**, not only in a detail:
+  `polkit.message` is `Run as root: $(command_line) in $(directory)`, which
+  polkitd expands, so pkttyagent (which shows nothing but the message) names
+  the command too; strata's card shows it twice. The expansion is one pass --
+  an inserted value is not rescanned, so an argument reading `$(from)` stays
+  literal -- and only names that pass `plain_name` go into the template.
+- **The command line is escaped, never truncated** (`src/quote.rs`):
+  everything outside printable ASCII becomes `\uXXXX` inside `$'…'`, and so
+  does a run of three or more spaces. Not a table of dangerous Unicode: bidi
+  overrides, right-to-left letters, blanks, combining marks and homoglyphs
+  (`/etc/p\u0430sswd`) are all just "not ASCII". `arguments` gives the count.
+- **The polkit subject is the client itself**, by its `SO_PEERPIDFD` (no
+  pid fallback, no parent), with `auth_admin_keep`. polkit counts another
+  client as the same subject only when it has the same uid, the same living
+  parent, cgroup and terminal, so a kept authorisation covers the next doas
+  from the same shell (or nh) for five minutes, but not a doas run by a
+  script that shell starts (a different parent). That is narrower than doas's
+  `persist`, and it is not bound to the command: any doas from that shell in
+  those five minutes runs without asking (it still logs). `doas -L` revokes
+  the session's kept authorisations; one granted through pkttyagent is
+  scoped to that client process and polkit lets nobody revoke it, so it
+  lapses on its own, and `-L` says so.
+- **`from` is informational.** It is the parent's comm (which the parent
+  picks), its pid, the terminal and the client's cgroup leaf. Never decide on
+  it.
+- **The working directory is the caller's or an error.** One the target
+  cannot enter (`doas -u bob` from a 0700 home) is refused before the prompt,
+  rather than quietly replaced.
 - **The environment is fresh** (target's HOME/USER/SHELL, the module's PATH,
-  `DOAS_USER`/`SUDO_*`) plus an allowlist (`TERM`, `COLORTERM`, `TERMINFO*`,
-  `LANG`, `LANGUAGE`, `LC_*`, `NIX_PATH`, `SSH_AUTH_SOCK`), not doas's
-  `keepEnv`: hidden variables like `LD_PRELOAD` would make the prompt
-  incomplete. Pass anything else explicitly (`env VAR=… cmd`, which nh does,
-  or `run0 --setenv`) and it is in the prompt.
+  a fixed `TERMINFO_DIRS`, `DOAS_USER`/`SUDO_*`) plus `TERM`, `COLORTERM`,
+  `LANG`, `LANGUAGE` and `LC_*` -- and those only when the value has no `/`
+  or `%`, so none can name a file. Nothing that points root at a path
+  (`TERMINFO`, `NIX_PATH`, `SSH_AUTH_SOCK`, `LD_PRELOAD`) is inherited,
+  because inherited variables are not in the prompt. Pass it explicitly
+  (`env VAR=… cmd`, which nh does, or `run0 --setenv`) and it is. The
+  `systemd-run0` PAM session then applies `/etc/pam/environment`, so on
+  NixOS `PATH` and `TERMINFO_DIRS` end up as the system profile's.
+- **The helper is bounded**: 10 s to send a request, 16 connections per uid
+  and 64 in all, `MemoryMax`/`TasksMax`, a bounded signal queue. systemd's
+  signals are matched on its unique bus name, and a lost `JobRemoved` is
+  caught by the unit's `Job` property. Whatever fails after the start, a
+  guard stops the unit.
+- **Some things are accepted, not fixed.** Before polkit is asked, the error
+  messages say whether a path exists and whether the target can enter a
+  directory, to any member of wheel. The command line is in the journal
+  (`stewos-elevate@` logs it, and the unit's description is it), so secrets
+  on a command line are logged, as with sudo. `doas-setuid` under
+  `keepSetuidFallback` is ordinary OpenDoas and its own way around all of
+  this. Nix `trusted-users` are root in effect without asking anyone. The
+  `systemd-run0` PAM stack has no `pam_systemd`, so the command gets no
+  logind session of its own (as with run0). The module sets
+  `dev.tty.legacy_tiocsti = 0` at `mkDefault`, because pipe mode hands the
+  command the caller's terminal.
 - **A switch never touches a running helper** (`restartIfChanged`,
   `stopIfChanged`, `X-StopOnRemoval` all false): the request it serves may be
   the `doas nixos-rebuild switch` doing the switch.
 - **Without a graphical agent** (SSH, a console) the client starts
-  `pkttyagent --fallback` for its subject, as run0 does. With strata running,
+  `pkttyagent` for itself, as run0 does: `--fallback` in a logind session,
+  plain outside one (polkitd ignores fallbacks for a sessionless subject). With strata running,
   strata's card wins and a terminal `doas` brings up the card.
 - **No passwordless path**: no polkit rule returns YES for the action, and it
   does not affect `nixos-update-apply@` (whose `passwordlessGroup` stays null).

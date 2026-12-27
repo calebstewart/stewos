@@ -66,6 +66,11 @@ in
       doas.program = "doas-setuid";
     };
 
+    # Pipe mode hands the command the caller's own terminal as its stdin;
+    # with TIOCSTI a root command could type into the caller's shell after
+    # it exits. Kernels since 6.2 can turn that off, and nothing here needs it.
+    boot.kernel.sysctl."dev.tty.legacy_tiocsti" = lib.mkDefault 0;
+
     systemd.sockets.stewos-elevate = {
       description = "doas and run0 requests";
       wantedBy = [ "sockets.target" ];
@@ -77,6 +82,8 @@ in
         SocketGroup = "wheel";
         SocketMode = "0660";
         MaxConnections = 64;
+        # Per uid: one user cannot take every slot from the others.
+        MaxConnectionsPerSource = 16;
       };
     };
 
@@ -97,9 +104,12 @@ in
         StandardOutput = "journal";
         StandardError = "journal";
 
-        # It needs uid 0 (systemd and polkit trust it for that), to read
-        # other users' /proc entries and directories (DAC_READ_SEARCH), and to
-        # check a pidfd is still alive (KILL, for signal 0). Nothing else.
+        # uid 0 is what systemd and polkit trust it for. Without
+        # CAP_DAC_OVERRIDE root is held to mode bits like anyone, so it keeps
+        # DAC_READ_SEARCH, to stat through directories another user has
+        # closed when it resolves argv[0] and checks the working directory,
+        # and KILL, because a pidfd liveness check (signal 0) to another
+        # user's process is a kill(2) permission check. Nothing else.
         CapabilityBoundingSet = [
           "CAP_DAC_READ_SEARCH"
           "CAP_KILL"
@@ -107,7 +117,8 @@ in
         NoNewPrivileges = true;
         ProtectSystem = "strict";
         ProtectHome = "read-only";
-        PrivateTmp = true;
+        # No PrivateTmp: argv[0] and the working directory are resolved by
+        # path, and the command runs in the real /tmp.
         PrivateNetwork = true;
         IPAddressDeny = "any";
         RestrictAddressFamilies = [ "AF_UNIX" ];
@@ -125,6 +136,9 @@ in
         SystemCallArchitectures = "native";
         SystemCallFilter = [ "@system-service" ];
         UMask = "0077";
+        # A handful of threads and a 192 KiB request at most.
+        MemoryMax = "64M";
+        TasksMax = 32;
       };
     };
   };
