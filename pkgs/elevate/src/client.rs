@@ -99,33 +99,41 @@ fn revoke() -> Result<(), String> {
     Ok(())
 }
 
-/// Our logind session's id, if we are in one.
+/// The logind session polkit will count us as in, by polkit's own rule
+/// (polkitbackendsessionmonitor-systemd.c): the session our cgroup is in;
+/// else, if our cgroup belongs to a user (user-1000.slice), that user's
+/// display session. A terminal on the desktop is the second case: it runs
+/// under user@.service, which is in no session, and polkit still routes its
+/// requests to the graphical session's agent (strata's). Deciding on the
+/// first step alone made the client start pkttyagent as the subject's own
+/// agent there, which polkit prefers to the session's.
 fn logind_session(conn: &zbus::blocking::Connection) -> Option<String> {
-    let path: zbus::zvariant::OwnedObjectPath = conn
-        .call_method(
-            Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1",
-            Some("org.freedesktop.login1.Manager"),
-            "GetSessionByPID",
-            &(std::process::id(),),
-        )
-        .ok()?
-        .body()
-        .deserialize()
-        .ok()?;
-    let value: zbus::zvariant::OwnedValue = conn
-        .call_method(
-            Some("org.freedesktop.login1"),
-            path.as_str(),
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            &("org.freedesktop.login1.Session", "Id"),
-        )
-        .ok()?
-        .body()
-        .deserialize()
-        .ok()?;
-    String::try_from(value).ok()
+    const DEST: &str = "org.freedesktop.login1";
+    const MANAGER: &str = "org.freedesktop.login1.Manager";
+    let pid = std::process::id();
+    let property = |path: &str, iface: &str, name: &str| -> Option<zbus::zvariant::OwnedValue> {
+        conn.call_method(Some(DEST), path, Some("org.freedesktop.DBus.Properties"), "Get", &(iface, name))
+            .ok()?
+            .body()
+            .deserialize()
+            .ok()
+    };
+    let path = |method: &str| -> Option<zbus::zvariant::OwnedObjectPath> {
+        conn.call_method(Some(DEST), "/org/freedesktop/login1", Some(MANAGER), method, &(pid,))
+            .ok()?
+            .body()
+            .deserialize()
+            .ok()
+    };
+    if let Some(session) = path("GetSessionByPID") {
+        let id = property(session.as_str(), "org.freedesktop.login1.Session", "Id")?;
+        return String::try_from(id).ok();
+    }
+    // GetUserByPID goes by the cgroup's owner, as sd_pid_get_owner_uid does.
+    let user = path("GetUserByPID")?;
+    let display = property(user.as_str(), "org.freedesktop.login1.User", "Display")?;
+    let (id, _): (String, zbus::zvariant::OwnedObjectPath) = display.try_into().ok()?;
+    (!id.is_empty()).then_some(id)
 }
 
 fn run(mode: Mode, inv: Invocation) -> Result<i32, String> {
@@ -200,8 +208,8 @@ fn run(mode: Mode, inv: Invocation) -> Result<i32, String> {
     })?;
 
     // A text agent for when no graphical one serves this session (SSH, a
-    // console). In a session it is a --fallback, so the session's own agent
-    // (strata's) keeps the request. Outside any session it must not be:
+    // console). In a session (as polkit counts it; see logind_session) it is
+    // a --fallback, so the session's own agent (strata's) keeps the request. Outside any session it must not be:
     // polkitd (128, get_authentication_agent_for_subject) gives up before
     // looking at fallbacks when the subject has no session, and there is no
     // session agent to defer to anyway.

@@ -384,8 +384,14 @@ Things that are the way they are on purpose:
   the `doas nixos-rebuild switch` doing the switch.
 - **Without a graphical agent** (SSH, a console) the client starts
   `pkttyagent` for itself, as run0 does: `--fallback` in a logind session,
-  plain outside one (polkitd ignores fallbacks for a sessionless subject). With strata running,
-  strata's card wins and a terminal `doas` brings up the card.
+  plain outside one (polkitd ignores fallbacks for a sessionless subject).
+  "In a session" is polkit's rule, not logind's `GetSessionByPID`: a desktop
+  terminal runs under `user@.service`, in no session, and polkit counts it
+  as in its user's *display* session. Asking logind alone made a desktop
+  `doas` start pkttyagent as a plain agent, which polkit prefers to
+  strata's, so the prompt went to the terminal instead of the card. With
+  strata running, strata's card wins and a terminal `doas` brings up the
+  card.
 - **No passwordless path**: no polkit rule returns YES for the action, and it
   does not affect `nixos-update-apply@` (whose `passwordlessGroup` stays null).
 - **The command is not a child of the shell** -- the price of not being
