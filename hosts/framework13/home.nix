@@ -63,6 +63,9 @@
   };
 
   programs.strata = {
+    # Only one visible side window at a time
+    layout.sideVisible = 1;
+
     # The comms space: these start at login, each in its own unit, and their
     # windows land in special:comms (Alt+C) by class.
     spaces.comms.apps = {
@@ -90,16 +93,20 @@
     # before it restarts, a screen plugged in while locked) the desktop shows.
     lock.desktopFade.enable = true;
 
-    # Night light from sunset to sunrise, worked out for New London, CT
-    # rather than the time zone's main city.
+    # Show weather predictions on desktop widgets
+    weather.enable = true;
+
+    # Location is used for night light sunrise/sunset and for weather
+    location = {
+      latitude = 41.3557;
+      longitude = -72.0995;
+    };
+
+    # Night light from sunset to sunrise
     nightLight = {
       schedule = {
         from = "sunset";
         to = "sunrise";
-      };
-      location = {
-        latitude = 41.3557;
-        longitude = -72.0995;
       };
     };
 
