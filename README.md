@@ -181,7 +181,7 @@ Enabled under `stewos.*` in a Home-Manager configuration.
 | `oh-my-posh` | The prompt, shared by zsh and PowerShell, coloured from the nix-colors palette, with a root/elevation indicator |
 | `git` | Git with SSH signing and per-directory identities |
 | `rofi` | Rofi launcher, themed through the RASI DSL |
-| `services.nixos-update-manager` | Update tray daemon from the [nixos-update-manager](https://github.com/calebstewart/nixos-update-manager) flake; `update-manager.nix` here only supplies StewOS defaults (palette colours, desktop terminal, Claude) |
+| `services.nixos-update-manager` | Update daemon from the [nixos-update-manager](https://github.com/calebstewart/nixos-update-manager) flake, a strata overlay tile under strata and a tray item elsewhere; `update-manager.nix` here only supplies StewOS defaults (frontend, palette colours, desktop terminal, Claude, pushing lock bumps, quiet personal inputs) |
 | `alacritty` | Terminal emulator |
 | `firefox` | Firefox, with addons from NUR |
 | `bat` | Syntax-highlighted `cat` |
