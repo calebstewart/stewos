@@ -275,6 +275,7 @@ Create `/hosts/{hostname}/` with `configuration.nix`, `home.nix` and (for NixOS)
 | `stewos.autologin` | greetd + regreet, straight into a session |
 | `stewos.containers` | Docker (Podman is present but commented out) |
 | `stewos.desktop-services` | Portals, polkit, graphical session services |
+| `stewos.elevate` | `doas` and `run0` through polkit, not setuid, with the command in the prompt -- see below. framework-desktop only so far, with `keepSetuidFallback` |
 | `stewos.greeter` | Display manager; alternative to `autologin` |
 | `stewos.looking-glass` | Looking Glass client; its config is modelled as options |
 | `stewos.sshd` | SSH server |
@@ -282,8 +283,81 @@ Create `/hosts/{hostname}/` with `configuration.nix`, `home.nix` and (for NixOS)
 | `stewos.zsa` | udev rules for ZSA keyboards |
 
 `networking.nix`, `security.nix` and `user.nix` have no enable flag and apply
-unconditionally. `security.nix` is what disables `sudo` in favour of `doas`;
+unconditionally. `security.nix` is what disables `sudo` in favour of `doas`
+(the setuid OpenDoas at `mkDefault`; `stewos.elevate` decides when it is on);
 `user.nix` creates the account described by `stewos.user`.
+
+### stewos.elevate
+
+`stewos.elevate` (`modules/nixos/elevate.nix`, `pkgs/elevate/`, Rust) replaces
+the setuid `doas` with one that asks polkit, and shadows systemd's `run0`
+with the same thing. The point is the prompt: strata's card (and
+hyprpolkitagent's dialog) shows the exact command line, the target user, the
+directory and who asked, where real run0 can only say "start transient unit
+'run-p…'".
+
+How it fits together:
+
+- `doas` / `run0` are one unprivileged client binary; argv[0] picks OpenDoas's
+  command line (`-u -s -n -L`) or run0's subset (`-u -g -D --setenv --pty
+  --pipe --no-ask-password`). Anything else is refused, never approximated.
+- It connects to `stewos-elevate.socket` (`/run/stewos-elevate.sock`,
+  `SOCK_SEQPACKET`, `Accept=yes`, group `wheel`, mode 0660), which starts one
+  `stewos-elevate@` (root, sandboxed) per request.
+- The helper reads who asked from `SO_PEERCRED`/`SO_PEERPIDFD`, resolves
+  argv[0] on the *unit's* PATH (`stewos.elevate.path`), and calls polkit's
+  `CheckAuthorization` for `art.calebstew.stewos.elevate` with
+  `command_line`, `directory`, `from`, `environment` and `polkit.message`.
+  On a yes it calls `StartTransientUnit` itself with run0's properties
+  (`PAMName=systemd-run0`, `Type=exec`, `Description=[doas] …`), with the
+  client's pty or stdin/stdout/stderr, waits, and returns the exit status.
+
+Things that are the way they are on purpose:
+
+- **There has to be a root helper.** systemd 262's `StartTransientUnit`
+  checks `manage-units` before it reads the properties and passes polkit only
+  `unit` and `verb`, and polkitd accepts details only from uid 0 (or an
+  action's owner). A wrapper around `systemd-run` can only pick the unit's
+  *name*, which the client controls and is therefore worse than nothing.
+  strata#363 (patch systemd to pass the command) would make the helper
+  shrinkable to a translator, not unnecessary today.
+- **The helper both authorises and starts.** That is what makes the prompt
+  honest: it is rendered from the same parsed request the unit is built from,
+  and the request is a closed schema (`deny_unknown_fields`, no unit
+  properties). Do not add a field that reaches the unit without also reaching
+  the prompt.
+- **The command line is escaped, never truncated** (`src/quote.rs`): C0/C1
+  controls, DEL and Unicode format characters (bidi overrides, zero-width)
+  become `$'…'`, so `/etc/hosts\u202etxt.` cannot read as `/etc/hosts.txt`.
+- **The polkit subject is the client's parent** when it is the same user's,
+  with `auth_admin_keep`: one authentication covers the shell's (or nh's)
+  elevations for polkit's five minutes, as doas's `persist` did. `doas -L`
+  revokes the session's kept authorisations.
+- **The environment is fresh** (target's HOME/USER/SHELL, the module's PATH,
+  `DOAS_USER`/`SUDO_*`) plus an allowlist (`TERM`, `COLORTERM`, `TERMINFO*`,
+  `LANG`, `LANGUAGE`, `LC_*`, `NIX_PATH`, `SSH_AUTH_SOCK`), not doas's
+  `keepEnv`: hidden variables like `LD_PRELOAD` would make the prompt
+  incomplete. Pass anything else explicitly (`env VAR=… cmd`, which nh does,
+  or `run0 --setenv`) and it is in the prompt.
+- **A switch never touches a running helper** (`restartIfChanged`,
+  `stopIfChanged`, `X-StopOnRemoval` all false): the request it serves may be
+  the `doas nixos-rebuild switch` doing the switch.
+- **Without a graphical agent** (SSH, a console) the client starts
+  `pkttyagent --fallback` for its subject, as run0 does. With strata running,
+  strata's card wins and a terminal `doas` brings up the card.
+- **No passwordless path**: no polkit rule returns YES for the action, and it
+  does not affect `nixos-update-apply@` (whose `passwordlessGroup` stays null).
+- **The command is not a child of the shell** -- the price of not being
+  setuid, shared with run0: no inherited rlimits, namespaces or cgroup, and
+  it cannot work from inside a container or bwrap sandbox.
+
+The rollout is staged: framework-desktop runs it with `keepSetuidFallback`,
+which keeps nixpkgs' OpenDoas whole but renames its wrapper `doas-setuid`
+(otherwise `/run/wrappers/bin/doas` would shadow ours). Once that has held up,
+it moves to `hosts/common/workstation.nix` without the fallback. The way in
+when the helper is broken and there is no fallback is `systemd-run --pty
+bash` (systemd's own generic prompt), or the previous boot generation.
+`nix build .#checks.x86_64-linux.elevate -L` is its VM test.
 
 ### Microphone noise cancellation
 
@@ -783,7 +857,9 @@ by hand here -- and giving the repo a second palette source alongside
 
 ## Conventions
 
-- **Privilege escalation**: Uses `doas` instead of `sudo`
+- **Privilege escalation**: Uses `doas` instead of `sudo`; with
+  `stewos.elevate` that `doas` (and `run0`) goes through polkit rather than
+  setuid
 - **Git**: SSH URLs forced for GitHub, SSH key signing
 - **State versions**: `system.stateVersion` is per-host (in `hosts/*/configuration.nix`);
   Home-Manager's 25.05 is shared in `modules/home-manager/default.nix`

@@ -16,6 +16,15 @@
   # DO NOT CHANGE.
   system.stateVersion = "24.05";
 
+  # doas and run0 through polkit (modules/nixos/elevate.nix), tried here
+  # first. The setuid OpenDoas stays as `doas-setuid` until the trial is
+  # over; then this moves to hosts/common/workstation.nix without the
+  # fallback.
+  stewos.elevate = {
+    enable = true;
+    keepSetuidFallback = true;
+  };
+
   # Appended to the silent-boot parameters set by the workstation profile.
   boot.kernelParams = [
     "ttm.pages_limit=29360128"

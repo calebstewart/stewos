@@ -22,6 +22,7 @@
     ./base.nix
     ./containers.nix
     ./desktop-services.nix
+    ./elevate.nix
     ./greeter.nix
     ./looking-glass
     ./networking.nix
