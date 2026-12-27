@@ -1548,11 +1548,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1788723207,
-        "narHash": "sha256-n1TQVmpCDd0OexytWS4CN6+xk62hqQPKuox5eImkRqo=",
+        "lastModified": 1798348586,
+        "narHash": "sha256-CQ0vmax9Ayw8xHQBNxvbaJUN32M9gcWuLsLzD6N2Qik=",
         "owner": "calebstewart",
         "repo": "nixos-update-manager",
-        "rev": "f836c20abe49eb66323c0957a3f075b01b380424",
+        "rev": "f4c91db531b0fdc2177f9dc7dad2b18b21f9a4bd",
         "type": "github"
       },
       "original": {

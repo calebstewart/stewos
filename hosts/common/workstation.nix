@@ -86,4 +86,10 @@ in
 
   # Enable power management so we can see the battery
   services.upower.enable = true;
+
+  # Each machine's home runs the update manager, so install the unit it
+  # applies the system half of an update through. The polkit prompt then names
+  # the system being activated rather than an anonymous run0 unit. The password
+  # is still asked: passwordlessGroup would amount to passwordless root.
+  services.nixos-update-manager.enable = true;
 }
