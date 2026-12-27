@@ -13,6 +13,10 @@
   imports = [
     inputs.stylix.nixosModules.stylix
 
+    # nixos-update-apply@.service, the system half of the home tree's update
+    # manager. Its flake sets `_file` on the export, so it is imported bare.
+    inputs.nixos-update-manager.nixosModules.default
+
     ./audio.nix
     ./autologin.nix
     ./base.nix

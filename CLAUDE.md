@@ -358,7 +358,7 @@ winpkgs refuses files that mention it.
 | `stewos.git` | Git with SSH signing and per-directory identities |
 | `stewos.delta` | delta as git's pager for diff/log/show/blame, side-by-side with line numbers. Only `enable` is exposed; everything else is home-manager's `programs.delta.options`. `syntax-theme = "base16"` so it follows the terminal palette exactly as `stewos.bat` does, rather than reading `colorScheme` itself. No shell aliases or wrappers: delta styles plain `diff` and grep output piped to it unaided, and reads the same `[delta]` git config when it does |
 | `stewos.rofi` | Rofi, themed through the RASI DSL |
-| `services.nixos-update-manager` | Update tray daemon from the `nixos-update-manager` flake (external, not a `stewos.*` module). `update-manager.nix` imports the upstream module and only fills in StewOS defaults -- `flakePath`, the desktop terminal, `nvim`, Claude from `llm-agents`, palette-derived icon colours -- each as `mkDefault`; hosts enable and customise it at the upstream namespace. See "update-manager" below |
+| `services.nixos-update-manager` | Update daemon from the `nixos-update-manager` flake (external, not a `stewos.*` module): a tray item, or a strata overlay tile under `shell = "strata"`. `update-manager.nix` imports the upstream module and only fills in StewOS defaults -- `flakePath`, the frontend, `autoPush`, `quietInputs`, the desktop terminal, `nvim`, Claude from `llm-agents`, palette-derived icon colours -- each as `mkDefault`; hosts enable and customise it at the upstream namespace. See "update-manager" below |
 | `programs.yasb` | YASB status bar, Windows only. Deliberately *not* a `stewos.*` module: it is written in winpkgs' shape (`package` from winget, `settings` → `~/.config/yasb/config.yaml`, `style` → `styles.css`, the `YASB` Run value or `service.enable` for steward) so it can be upstreamed to winpkgs as is. The StewOS-specific parts are the `options ? windows` guard around `config` and the `null` fallback in `package`'s default (the docs host pages force every default on a Linux stub), both of which go when it moves. `stewos.desktop` turns it on for every Windows home and configures it (`desktop/windows/yasb.nix`); the module itself only knows YASB. As a service, a changed file restarts the unit, because winpkgs replaces files rather than modifying them and YASB's watcher only sees modifications |
 | `programs.lavish` | The `lavish-axi` HTML artifact editor (`pkgs/lavish-axi`) and its `lavish` skill, linked into each agent under `agents.{claude-code,codex,opencode,copilot}`. Not a `stewos.*` module, like `programs.yasb`. Each agent defaults on when home-manager's own `programs.<agent>.enable` is set and finds its skill directory through `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`COPILOT_HOME` in `home.sessionVariables`. The package rewrites upstream's skill from `npx -y lavish-axi` to the installed binary, with `--replace-fail` so a reworded skill breaks the build. It also exempts two lockfile entries from pnpm's `trustPolicy` by exact version; after a version bump, drop each one once the fetch passes without it. No host enables it at present: strata's design mode covers it on framework13, and the module and package are kept unused |
 | `stewos.embermug-tray` | Ember Mug tray app; a thin wrapper over the `embermug-tray` flake's own home-manager module (`services.embermug-tray`), which owns the unit, package and QSettings file |
@@ -554,8 +554,9 @@ Linux backend steps aside rather than being duplicated:
   layout; see "Keys" in strata's README. `linux/bindings.nix` renders nothing
   under strata, and `strata.nix` asserts that no binding a host set for Linux
   is left unrendered. Change keys through `programs.strata.binds.<name>`
-  (`.key`, `.enable = false`); `strata.nix` adds `new-uuid` (`U`)
-  there. Do not route strata's keys back through
+  (`.key`, `.enable = false`); `strata.nix` adds only `new-uuid` (`U`)
+  there. `M` is strata's system monitor, so there is no VM menu key. Do not
+  route strata's keys back through
   the neutral vocabulary: the actions do not map (columns, projects).
 - `linux/hyprland.nix` does not load hyprsplit, which only the numbered
   workspaces of the stewos keymap use.
@@ -584,9 +585,11 @@ reaches StewOS once it is pushed and `stewctl flake update strata` runs. To try
 local strata work first (optional, and nothing needs to be committed), build
 with `--override-input strata path:/home/caleb/git/strata`.
 
-Tray items (embermug-tray, the update manager's icon) live in the
+Tray items (embermug-tray, say) live in the
 hold-modifier overlay's "In the background" box, filtered by
-`programs.strata.tray.hidden`; there is no bar tray. Things strata does not
+`programs.strata.tray.hidden`; there is no bar tray. The update manager is
+not one of them: under strata it is an overlay tile (see "update-manager").
+Things strata does not
 have yet: an OSD, and Caelestia's dashboard and sidebar.
 
 The shell UI is `caelestia-shell`, and it owns the pieces a Hyprland setup would
@@ -701,34 +704,69 @@ Things to know:
 
 ### update-manager
 
-The update tray daemon is **not in this repository**. It lives at
+The update daemon is **not in this repository**. It lives at
 `github:calebstewart/nixos-update-manager` (a flake input) and is consumed
-only through its `homeModules.default`, which declares
-`services.nixos-update-manager.*`. That repository's own `CLAUDE.md` carries
-the design notes -- the check/build/apply stages, the review dialog, failure
-reports, the icon grammar -- so look there before changing daemon behaviour;
+only through its `homeModules.default` and `nixosModules.default`, which both
+declare `services.nixos-update-manager.*` on their own side. That repository's
+own `CLAUDE.md` carries the design notes -- the check/build/apply stages, the
+review dialog, failure reports, the icon grammar, the strata frontend -- so look there before changing daemon behaviour;
 nothing about how it works is decided here.
 
 What StewOS adds is `modules/home-manager/update-manager.nix`, which declares
 no options. It imports the upstream module and supplies, as `mkDefault`, the
-values upstream leaves null or required: `flakePath` (`~/git/stewos`),
+values upstream leaves null or required, and StewOS's own policy:
+`flakePath` (`~/git/stewos`),
 `terminal` (`config.stewos.desktop.terminal`), `editor` (`nvim`, a PATH name
 so it is the nixvim-wrapped one), `claudePackage` (from `llm-agents`, which
 tracks releases nixpkgs lags), and the nine `icons.*` colours from
 `config.colorScheme.palette` -- cool slots while the daemon works (0D
 checking, 0C building, 0E applying), warm when it is the user's turn (0A
-decide, 09 fix the checkout, 08 broke). Those defaults live here rather than
+decide, 09 fix the checkout, 08 broke). The policy: `autoPush` is on, because
+every machine updates the same repository, so a lock bump one applies is pushed
+to `origin` and the others adopt it at their next check instead of bumping the
+lock again; and `quietInputs` lists the personal inputs (`embermug-tray`,
+`nixos-update-manager`, `steward`, `strata`, `winpkgs`), whose many daily
+moves would otherwise make every scheduled check notify. Keep that list in
+step with the personal flakes under "Flake Inputs". Those defaults live here rather than
 upstream because upstream may not know about `stewos.desktop`, nix-colors or
 `llm-agents`, and they are `mkDefault` so a host overrides any of them at
-`services.nixos-update-manager.*` directly. The Framework hosts set only
-`enable`.
+`services.nixos-update-manager.*` directly. The Framework hosts set
+`enable`, and framework-desktop alone a `checkInterval` (without one,
+`quietInputs` has nothing to silence).
+
+Under `stewos.desktop.shell = "strata"` the module sets `frontend = "strata"`:
+the daemon is one tile in strata's overlay,
+`external:art.calebstew.NixOSUpdateManager/updates`, instead of a tray item.
+Two things to know:
+
+- **The tile is not named in `programs.strata.overlay.tiles`.** Naming it
+  would approve it without asking, but any definition of that list replaces
+  strata's whole default, which StewOS would then have to restate, and only 8
+  tiles show, so one appended at the end can drop off a laptop's overlay.
+  Unnamed, strata asks to approve it once and then shows it in the `external`
+  slot. Until it is approved (or whenever strata is not running) the daemon
+  falls back to its tray item.
+- **Troubleshoot starts a strata-hosted agent** there (`strata agent spawn`),
+  so `claudePackage` is only the tray fallback's; the terminal still opens the
+  failure report. The agent works on a worktree branch of its own, which has
+  to be merged before the next check.
+
+The NixOS side is upstream's `nixosModules.default`, imported bare in
+`modules/nixos/default.nix` and enabled for every Framework machine in
+`hosts/common/workstation.nix`. It installs `nixos-update-apply@.service`,
+which the daemon applies the system half through instead of `run0`, so the
+polkit prompt names the system being activated. The daemon looks for the
+template at every apply, so neither side needs to know about the other.
+`passwordlessGroup` stays null on purpose: starting that unit is root in
+effect.
 
 Names to know: the unit is `nixos-update-manager.service`, state lives in
 `~/.cache/nixos-update-manager`, and the update branch is upstream's default
-`nixos-update`. The daemon refuses to check, build or apply while the checkout
-has uncommitted changes (its *Blocked* state), so after editing this repo it
-stays quiet until the work is committed -- that is the intended behaviour, not
-a fault. `packages.<system>` here no longer carries the daemon or its icons;
+`nixos-update`. Checks and builds read committed `main` only, so they run
+whatever the checkout's state; an *apply* is refused while the checkout has
+uncommitted changes (its *Blocked* state), so after editing this repo an
+update waits until the work is committed -- that is the intended behaviour,
+not a fault. `packages.<system>` here no longer carries the daemon or its icons;
 they come from the input's own outputs, built against our nixpkgs through
 `follows`.
 
@@ -788,8 +826,9 @@ the consumer's. `templates/nixos-single/` is a worked example.
 
 ### Personal Flakes (github:calebstewart)
 - `embermug-tray` - Ember Mug system tray app
-- `nixos-update-manager` - Update tray daemon; consumed through its
-  `homeModules.default` (`services.nixos-update-manager`), never as a package
+- `nixos-update-manager` - Update daemon; consumed through its
+  `homeModules.default` and `nixosModules.default`
+  (`services.nixos-update-manager` on each side), never as a package
   here. Its own `CLAUDE.md` holds the design notes
 - `winpkgs` - Windows configurations (`mkWindowsHost`, and `mkHome` for a
   `*-windows` system); also the source of `pkgs.winpkgs.getExe`, which the

@@ -4,7 +4,7 @@
 #
 # strata's own home-manager module configures the desktop; this file only
 # hands it what is this machine's or this user's -- the modifier, colours,
-# terminal and wallpaper -- and adds the two keys that need StewOS packages.
+# terminal and wallpaper -- and adds the key that needs a StewOS package.
 # The rest of the Linux backend steps aside where strata owns something:
 # ./default.nix guards everything caelestia's on the shell, ./style.nix leaves
 # strata the gaps, borders and layout, ./bindings.nix renders no keymap and
@@ -83,12 +83,10 @@ in
       # session, so nothing that runs it lands on an unlocked desktop.
       session.startLocked = cfg.startLocked;
 
-      # Keys strata cannot ship itself: they run StewOS packages.
-      binds = {
-        new-uuid = execBind "U" (mkCommandLine {
-          package = pkgs.stewos.wl-gen-uuid;
-        });
-      };
+      # A key strata cannot ship itself: it runs a StewOS package.
+      binds.new-uuid = execBind "U" (mkCommandLine {
+        package = pkgs.stewos.wl-gen-uuid;
+      });
     };
 
     # Hyprland's start-locked handover hands the session to strata's locker.
