@@ -124,6 +124,9 @@
       discord = lib.getExe pkgs.discord;
     };
 
+    # Enable the media space (spotify by default)
+    spaces.media.enable = true;
+
     # The research space (Alt+R) is the everyday browser: programs.chromium
     # below builds Google Chrome, and this is Chrome's default profile, with
     # its history and extensions, rather than a profile of its own.
