@@ -44,7 +44,7 @@ in
       # Use a pretty spinner animation for the boot process
       plymouth = {
         enable = true;
-        theme = "spin";
+        theme = lib.mkDefault "spin";
         themePackages = [
           (pkgs.adi1090x-plymouth-themes.override {
             selected_themes = [ "spin" ];

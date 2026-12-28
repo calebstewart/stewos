@@ -962,7 +962,10 @@ the consumer's. `templates/nixos-single/` is a worked example.
   its units
 - `strata` - The Hyprland desktop framework13 is trying in caelestia's place
   (`stewos.desktop.shell = "strata"`). `github:calebstewart/strata`, on
-  `main`; follows this flake's `nixpkgs` and `home-manager`
+  `main`; follows this flake's `nixpkgs` and `home-manager`. Its
+  `nixosModules.default` is imported by framework-desktop alone, for the boot
+  splash (`programs.strata.plymouth`; see "A text console flashes between
+  Plymouth and the desktop")
 
 ### External Custom Flakes
 - `caelestia-shell` (github:caelestia-dots/shell) - Shell UI framework. Consumed
@@ -1213,17 +1216,27 @@ was gone before greetd started, and greetd's `Type=idle` then held the
 console up for up to 5 s more. Redirecting the session's output alone does
 not fix it -- greetd's own clear still triggers the takeover.
 
-**Fix:** already in place on framework-desktop
-(`hosts/framework-desktop/configuration.nix`), in two halves that both matter:
+**Fix:** strata's NixOS module (`inputs.strata.nixosModules.default`), which
+framework-desktop imports from its `configuration.nix` and turns on with
+`programs.strata.plymouth = { enable = true; hideConsole = true; colors = …; }`.
+The handoff is strata's now, not ours; read `nix/nixos-module.nix` there
+before changing it. It is two halves that both matter:
 
-- `fbcon=vc:2-63` (1-based: tty2..tty63), so fbcon never binds tty1 and
-  nothing written there is drawn.
-- The GDM handoff: `greeterManagesPlymouth`, greetd `Type=simple` with
-  `ExecStartPre=-plymouth deactivate` (drop master, keep the fd and the last
-  frame), and `plymouth-handoff.service`, which waits (≤ 30 s) for a non-Plymouth
-  master in `/sys/kernel/debug/dri/*/clients` and then runs
+- `hideConsole` adds `fbcon=vc:2-63` (1-based: tty2..tty63), so fbcon never
+  binds tty1 and nothing written there is drawn.
+- With greetd, the GDM handoff: `greeterManagesPlymouth`, greetd
+  `Type=simple` with `ExecStartPre=-plymouth deactivate` (drop master, keep
+  the fd and the last frame), and `strata-plymouth-handoff.service`, which
+  waits (≤ 10 s) for a non-Plymouth DRM master and then runs
   `plymouth quit --retain-splash`. Quitting before then closes Plymouth's fd,
   and the fbdev restore on the last close blanks the screen.
+
+`plymouth.enable` also sets the theme to strata's own splash, so
+`stewos.base`'s `spin` is a `mkDefault`. `colors` names the same nix-colors
+scheme as `home.nix`'s `colorScheme`: home-manager is standalone, so the
+system cannot read the home's palette, and the two must be changed together.
+The module's other defaults (polkit, portals, fwupd, udisks,
+`NIXOS_OZONE_WL`, dconf) were all on already for this host.
 
 What is left is Hyprland's own first modeset, seen as one black frame before
 the lock screen. That is expected; it would take patching Hyprland/aquamarine
@@ -1241,8 +1254,8 @@ terminal from `console=`.
 (greetd on tty7, `fbcon=vc:1-6`) and the machine never reached a session.
 Plymouth puts tty1 in `VT_PROCESS` mode and its keyboard in `K_OFF`, and a
 *deactivated* Plymouth does not acknowledge a VT release, so greetd blocked
-for good in `VT_SETACTIVATE(7)`: the splash froze, went black when
-`plymouth-handoff` timed out, and Ctrl+Alt+Fx did nothing because the kernel
+for good in `VT_SETACTIVATE(7)`: the splash froze, went black when the
+handoff timed out, and Ctrl+Alt+Fx did nothing because the kernel
 sees no keys in `K_OFF`. On tty1 greetd never switches, which is why the
 handoff works there. Getting the VT switch to work means Plymouth must have
 fully exited first, which is the fbdev-restore blank (and a likely cursor on
@@ -1250,7 +1263,8 @@ tty1) the handoff exists to avoid.
 
 framework13 and framework16 do not have it. Nothing in it is
 amdgpu-specific, but it is untested on their GPUs, so try it per host before
-moving it into `hosts/common/workstation.nix`.
+moving it into `hosts/common/workstation.nix` (which would also mean
+importing strata's NixOS module there).
 
 ### Darwin home configuration pairs home-manager master with stable nixpkgs
 
