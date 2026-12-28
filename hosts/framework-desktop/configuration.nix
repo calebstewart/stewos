@@ -31,9 +31,9 @@
     "ttm.pages_limit=29360128"
     "ttm.page_pool_size=29360128"
 
-    # Framebuffer console on tty1..tty6 only (the range is 1-based), so the
-    # session's tty7 has none. See the Plymouth handoff below for why.
-    "fbcon=vc:1-6"
+    # No framebuffer console on tty1 (the range is 1-based: tty2..tty63).
+    # See the Plymouth handoff below for why.
+    "fbcon=vc:2-63"
   ];
 
   # Plymouth -> Hyprland with no text console in between.
@@ -49,13 +49,10 @@
   #
   # Two halves, both needed:
   #
-  #  - greetd runs on tty7, which fbcon never binds (above), so nothing written
-  #    to it, by greetd or the session, is drawn. tty1 keeps its console, so an
-  #    emergency shell (on /dev/console, which is tty1) is still visible.
-  #    NixOS fixes greetd to VT1, hence the mkForce; its getty@tty1 conflict
-  #    and disabled autovt@tty1 stay, which keeps a login prompt from being
-  #    drawn on tty1 before greetd switches away. Ctrl+Alt+F2 is the login
-  #    console. tty7 is past logind's NAutoVTs (6), so nothing else claims it.
+  #  - fbcon never binds tty1 (above), so nothing written to it, by greetd or
+  #    the session, is drawn. Ctrl+Alt+F2 still gives a working console. The
+  #    cost: an emergency shell on tty1 is invisible; boot the previous
+  #    generation, which lacks the parameter.
   #  - Plymouth's last frame stays on screen until Hyprland is DRM master: the
   #    GDM handoff. greetd deactivates Plymouth (drop master, keep the fd and
   #    the frame) instead of waiting for it to exit, and plymouth-handoff quits
@@ -63,7 +60,6 @@
   #    Plymouth's fd, and the fbdev restore on the last close blanks the screen
   #    (one more modeset, and black until Hyprland is up).
   services.greetd.greeterManagesPlymouth = true;
-  services.greetd.settings.terminal.vt = lib.mkForce 7;
 
   systemd.services.greetd = {
     wants = [ "plymouth-handoff.service" ];
