@@ -214,22 +214,6 @@ let
           }
         );
       };
-
-      bitDepth = lib.mkOption {
-        description = ''
-          Colour depth to drive the monitor at, in bits per channel. 10 asks
-          for a 10-bit framebuffer, which a monitor and its link must both
-          support; null leaves the compositor's default, 8.
-        '';
-        type = lib.types.nullOr (
-          lib.types.enum [
-            8
-            10
-          ]
-        );
-        default = null;
-        example = 10;
-      };
     };
   };
 

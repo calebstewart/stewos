@@ -19,19 +19,16 @@ let
 
   # Hyprland identifies a monitor by an EDID description prefixed with "desc:".
   # Position and mode are "WxH" strings; "preferred" passes through as-is.
-  mkMonitorSpec =
-    mon:
-    {
-      output = "desc:${mon.description}";
-      mode =
-        if lib.isString mon.resolution then
-          mon.resolution
-        else
-          "${toString mon.resolution.width}x${toString mon.resolution.height}";
-      position = "${toString mon.position.x}x${toString mon.position.y}";
-      scale = mon.scale;
-    }
-    // lib.optionalAttrs (mon.bitDepth != null) { bitdepth = mon.bitDepth; };
+  mkMonitorSpec = mon: {
+    output = "desc:${mon.description}";
+    mode =
+      if lib.isString mon.resolution then
+        mon.resolution
+      else
+        "${toString mon.resolution.width}x${toString mon.resolution.height}";
+    position = "${toString mon.position.x}x${toString mon.position.y}";
+    scale = mon.scale;
+  };
 
   kbOptions = capsLockEscape: if capsLockEscape then "caps:escape" else "";
 
