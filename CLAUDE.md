@@ -1193,6 +1193,54 @@ pgrep -af gnome-keyring                         # only --daemonize --login
 Do not chase this as a wrong password. If the keyring genuinely has a different
 password the message is identical, so check the ordering above first.
 
+### A text console flashes between Plymouth and the desktop
+
+**Symptom:** the boot goes Plymouth -> a text console (a cursor, then the
+start of Hyprland's stdout) -> the desktop.
+
+**It is not the initrd.** amdgpu is already in it (`hardware.amdgpu.initrd`,
+from nixos-hardware), Plymouth moves from simpledrm to amdgpu there without
+fbcon, and the scripted initrd no longer exists, so there is no
+`boot.initrd.systemd.enable` to turn on. Neither is a lever.
+
+**Cause:** greetd. Before the session it sets tty1 to `KD_TEXT`, writes a
+clear-screen to it and hands it to the session as stdout/stderr
+(`session/worker.rs`). The kernel has
+`FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y`, so that first write is what makes
+fbcon take tty1 and modeset onto it. Nothing was holding DRM master to stop
+it: stock `plymouth-quit` only waits for `systemd-user-sessions`, so Plymouth
+was gone before greetd started, and greetd's `Type=idle` then held the
+console up for up to 5 s more. Redirecting the session's output alone does
+not fix it -- greetd's own clear still triggers the takeover.
+
+**Fix:** already in place on framework-desktop
+(`hosts/framework-desktop/configuration.nix`), in two halves that both matter:
+
+- `fbcon=vc:2-63` (1-based: tty2..tty63), so fbcon never binds tty1 and
+  nothing written there is drawn.
+- The GDM handoff: `greeterManagesPlymouth`, greetd `Type=simple` with
+  `ExecStartPre=-plymouth deactivate` (drop master, keep the fd and the last
+  frame), and `plymouth-handoff.service`, which waits (≤ 30 s) for a non-Plymouth
+  master in `/sys/kernel/debug/dri/*/clients` and then runs
+  `plymouth quit --retain-splash`. Quitting before then closes Plymouth's fd,
+  and the fbdev restore on the last close blanks the screen.
+
+What is left is Hyprland's own first modeset, seen as one black frame before
+the lock screen. That is expected; it would take patching Hyprland/aquamarine
+to avoid, which is not worth it.
+
+**The cost:** tty1 has no text console. Ctrl+Alt+F2 still works whenever
+logind is up (a failed or crashed session). An *emergency or rescue* shell
+runs on `/dev/console`, which is tty1, and logind is not running to start a
+getty on tty2, so that shell is invisible -- boot the previous generation
+(tap a key at power-on for the systemd-boot menu), which lacks the parameter.
+`console=tty2` would move it, but is untried: Plymouth also picks its
+terminal from `console=`.
+
+framework13 and framework16 do not have it. Nothing in it is
+amdgpu-specific, but it is untested on their GPUs, so try it per host before
+moving it into `hosts/common/workstation.nix`.
+
 ### Darwin home configuration pairs home-manager master with stable nixpkgs
 
 `home-manager` tracks master while `nixpkgs-darwin` tracks the

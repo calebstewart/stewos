@@ -180,8 +180,10 @@ in
     # exemption scoped to this handover instead of leaving re-locking open for
     # the rest of the session the way the config option would.
     #
-    # Output is deliberately not redirected, so the watchdog and the compositor
-    # both land in "journalctl -u greetd".
+    # Output is not redirected, and it does not reach the journal: greetd
+    # connects the session's stdout and stderr to its VT (tty1). On a host
+    # without a framebuffer console there (framework-desktop, fbcon=vc:2-63)
+    # it is discarded. Hyprland's own log is under $XDG_RUNTIME_DIR/hypr.
     #
     # NOTE: modules/nixos/autologin and the flake templates name this file by
     # its literal path. Renaming it breaks autologin silently.
