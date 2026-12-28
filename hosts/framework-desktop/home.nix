@@ -149,6 +149,12 @@
       suspendAfter = 1200;
     };
 
+    # Fade the lock screen in from the live desktop and back out, as on
+    # framework13. The cost is Hyprland's session_lock_xray for the whole
+    # session: wherever no lock surface is drawn (a crashed lock screen
+    # before it restarts, a screen plugged in while locked) the desktop shows.
+    lock.desktopFade.enable = true;
+
     # Design mode: agents can show an HTML design beside the session and take
     # pinned notes on it.
     agents.design.enable = true;
