@@ -1,5 +1,6 @@
 {
   inputs,
+  lib,
   pkgs,
   config,
   ...
@@ -29,7 +30,79 @@
   boot.kernelParams = [
     "ttm.pages_limit=29360128"
     "ttm.page_pool_size=29360128"
+
+    # No framebuffer console on tty1 (the range is 1-based: tty2..tty63).
+    # See the Plymouth handoff below for why.
+    "fbcon=vc:2-63"
   ];
+
+  # Plymouth -> Hyprland with no text console in between.
+  #
+  # The text flash was never the initrd (amdgpu is already in it, and Plymouth
+  # moves from simpledrm to amdgpu there). It was greetd: it sets tty1 to
+  # KD_TEXT and writes a clear-screen to it before the session, then hands the
+  # VT to the session as stdout. With fbcon's deferred takeover, that first
+  # write is what makes fbcon take tty1 and modeset onto it. Plymouth had
+  # already quit by then (plymouth-quit only waits for systemd-user-sessions),
+  # and greetd's Type=idle then sat up to 5s on the job queue with the console
+  # showing.
+  #
+  # Two halves, both needed:
+  #
+  #  - fbcon never binds tty1 (above), so nothing written to it, by greetd or
+  #    the session, is drawn. Ctrl+Alt+F2 still gives a working console. The
+  #    cost: an emergency shell on tty1 is invisible; boot the previous
+  #    generation, which lacks the parameter.
+  #  - Plymouth's last frame stays on screen until Hyprland is DRM master: the
+  #    GDM handoff. greetd deactivates Plymouth (drop master, keep the fd and
+  #    the frame) instead of waiting for it to exit, and plymouth-handoff quits
+  #    it once another client is master. Quitting earlier would close
+  #    Plymouth's fd, and the fbdev restore on the last close blanks the screen
+  #    (one more modeset, and black until Hyprland is up).
+  services.greetd.greeterManagesPlymouth = true;
+
+  systemd.services.greetd = {
+    wants = [ "plymouth-handoff.service" ];
+    after = [ "plymouth-start.service" ];
+
+    serviceConfig = {
+      # Idle only kept boot messages off the VT, which no longer draws.
+      Type = lib.mkForce "simple";
+      ExecStartPre = "-${config.boot.plymouth.package}/bin/plymouth deactivate";
+    };
+  };
+
+  systemd.services.plymouth-handoff = {
+    description = "Quit Plymouth once the session is DRM master";
+    after = [ "greetd.service" ];
+    # The stock quit would otherwise run first and blank the screen.
+    before = [ "plymouth-quit.service" ];
+    path = [
+      config.boot.plymouth.package
+      pkgs.gawk
+    ];
+
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "plymouth-handoff" ''
+        # debugfs lists each DRM client with a master flag (column 4). Wait
+        # for one that is not Plymouth, at most 30s, so a session that never
+        # comes up still gets the console back.
+        for _ in $(seq 300); do
+          if awk 'FNR > 1 && $4 == "y" && $1 != "plymouthd" { found = 1 }
+                  END { exit !found }' /sys/kernel/debug/dri/*/clients 2>/dev/null; then
+            break
+          fi
+          sleep 0.1
+        done
+
+        # --retain-splash: Plymouth is no longer master, so leave the display
+        # and the VT alone on the way out.
+        plymouth quit --retain-splash || true
+      '';
+    };
+  };
 
   # Hibernation is off on this machine, and it is not a preference -- an S4
   # attempt here bricks the GPU until the PSU is unplugged. 128 GiB of RAM
