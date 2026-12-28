@@ -30,14 +30,6 @@
   boot.kernelParams = [
     "ttm.pages_limit=29360128"
     "ttm.page_pool_size=29360128"
-
-    # TEMPORARY, for debugging the black frame at Hyprland's start: whether
-    # it still does a modeset. 0x14 is DRM_UT_KMS | DRM_UT_ATOMIC, logged at
-    # KERN_DEBUG, so it reaches dmesg and the journal but not the console
-    # (loglevel=3). A larger ring buffer keeps the boot's messages from being
-    # overwritten before journald reads them. Remove both once answered.
-    "drm.debug=0x14"
-    "log_buf_len=16M"
   ];
 
   # strata's boot splash, handed straight to the session: greetd deactivates
