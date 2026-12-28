@@ -15,7 +15,25 @@
   imports = [
     ../common/workstation.nix
     inputs.nixos-hardware.nixosModules.framework-intel-core-ultra-series3
+    inputs.strata.nixosModules.default
   ];
+
+  # strata's boot splash, handed straight to the session, as on
+  # framework-desktop: greetd deactivates Plymouth instead of waiting for it to
+  # exit, and strata quits it once Hyprland is DRM master, so the splash's last
+  # frame stays up until Hyprland's first modeset. hideConsole keeps fbcon off
+  # tty1, where greetd's clear-screen would otherwise bring up a text console
+  # between the two; it also makes an emergency shell on tty1 invisible. See
+  # "A text console flashes between Plymouth and the desktop" in CLAUDE.md,
+  # and strata's nix/nixos-module.nix.
+  #
+  # The system cannot see the home's palette (home-manager is standalone), so
+  # the splash names the same scheme as home.nix's colorScheme.
+  programs.strata.plymouth = {
+    enable = true;
+    hideConsole = true;
+    colors = inputs.nix-colors.colorSchemes.catppuccin-mocha.palette;
+  };
 
   # The NixOS release this machine was first installed from. Per-machine on
   # purpose: it must not follow whatever the shared modules were written for.

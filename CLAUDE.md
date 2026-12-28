@@ -963,8 +963,8 @@ the consumer's. `templates/nixos-single/` is a worked example.
 - `strata` - The Hyprland desktop framework13 is trying in caelestia's place
   (`stewos.desktop.shell = "strata"`). `github:calebstewart/strata`, on
   `main`; follows this flake's `nixpkgs` and `home-manager`. Its
-  `nixosModules.default` is imported by framework-desktop alone, for the boot
-  splash (`programs.strata.plymouth`; see "A text console flashes between
+  `nixosModules.default` is imported by framework-desktop and framework13
+  (their `configuration.nix`), for the boot splash (`programs.strata.plymouth`; see "A text console flashes between
   Plymouth and the desktop")
 
 ### External Custom Flakes
@@ -1217,7 +1217,8 @@ console up for up to 5 s more. Redirecting the session's output alone does
 not fix it -- greetd's own clear still triggers the takeover.
 
 **Fix:** strata's NixOS module (`inputs.strata.nixosModules.default`), which
-framework-desktop imports from its `configuration.nix` and turns on with
+framework-desktop and framework13 import from their `configuration.nix` and
+turn on with
 `programs.strata.plymouth = { enable = true; hideConsole = true; colors = …; }`.
 The handoff is strata's now, not ours; read `nix/nixos-module.nix` there
 before changing it. It is two halves that both matter:
@@ -1236,7 +1237,7 @@ before changing it. It is two halves that both matter:
 scheme as `home.nix`'s `colorScheme`: home-manager is standalone, so the
 system cannot read the home's palette, and the two must be changed together.
 The module's other defaults (polkit, portals, fwupd, udisks,
-`NIXOS_OZONE_WL`, dconf) were all on already for this host.
+`NIXOS_OZONE_WL`, dconf) were all on already for both hosts.
 
 What is left is Hyprland's own first modeset, seen as one black frame before
 the lock screen. That is expected; it would take patching Hyprland/aquamarine
@@ -1261,10 +1262,9 @@ handoff works there. Getting the VT switch to work means Plymouth must have
 fully exited first, which is the fbdev-restore blank (and a likely cursor on
 tty1) the handoff exists to avoid.
 
-framework13 and framework16 do not have it. Nothing in it is
-amdgpu-specific, but it is untested on their GPUs, so try it per host before
-moving it into `hosts/common/workstation.nix` (which would also mean
-importing strata's NixOS module there).
+framework16 does not have it: it runs caelestia, not strata. Moving this into
+`hosts/common/workstation.nix` would mean importing strata's NixOS module
+there too.
 
 ### Darwin home configuration pairs home-manager master with stable nixpkgs
 
