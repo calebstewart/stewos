@@ -1548,11 +1548,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798393598,
-        "narHash": "sha256-JOBl1r4KqfeJ7BQ2MidnwxhaNQNKiAZWKIv0VFoPAjs=",
+        "lastModified": 1798489583,
+        "narHash": "sha256-e+UBryUz2FW8lKoXKicrKRumAXzZWc5lPk3fG5Iqkn0=",
         "owner": "calebstewart",
         "repo": "nixos-update-manager",
-        "rev": "4e3735ec8511f609feee15a054b9dd1f5a6ec78a",
+        "rev": "bd301a8a0038a4a5a394d75c262e68eb3ce7fab6",
         "type": "github"
       },
       "original": {
@@ -2040,11 +2040,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798428712,
-        "narHash": "sha256-INA6blS6Naa2GUTV227QOAGkrAQvmoKU94RI14vIv9s=",
+        "lastModified": 1798492030,
+        "narHash": "sha256-fPFrabP0PSQQ05p8gkDz7srE6bjvMNQQS1lwMGNZrvA=",
         "owner": "calebstewart",
         "repo": "strata",
-        "rev": "2d1a165b965dd6b82be709aad6e70c18f2b9e5d9",
+        "rev": "f8268423e1f335b0809247216b7a1fa7f863f499",
         "type": "github"
       },
       "original": {

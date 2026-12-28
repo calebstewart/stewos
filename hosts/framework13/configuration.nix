@@ -18,6 +18,22 @@
     inputs.strata.nixosModules.default
   ];
 
+  # Temporary settings for plymouth testing
+  hardware.intelgpu.driver = "xe";
+  boot.kernelParams = [
+    "drm.debug=0x14"
+    "log_buf_len=16M"
+  ];
+
+  # doas and run0 through polkit (modules/nixos/elevate.nix), tried here
+  # first. The setuid OpenDoas stays as `doas-setuid` until the trial is
+  # over; then this moves to hosts/common/workstation.nix without the
+  # fallback.
+  stewos.elevate = {
+    enable = true;
+    keepSetuidFallback = true;
+  };
+
   # strata's boot splash, handed straight to the session, as on
   # framework-desktop: greetd deactivates Plymouth instead of waiting for it to
   # exit, and strata quits it once Hyprland is DRM master, so the splash's last
