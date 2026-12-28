@@ -181,9 +181,9 @@ in
     # the rest of the session the way the config option would.
     #
     # Output is not redirected, and it does not reach the journal: greetd
-    # connects the session's stdout and stderr to its VT (tty1). On a host
-    # without a framebuffer console there (framework-desktop, fbcon=vc:2-63)
-    # it is discarded. Hyprland's own log is under $XDG_RUNTIME_DIR/hypr.
+    # connects the session's stdout and stderr to its VT (tty1, or tty7 on
+    # framework-desktop). Where that VT has no framebuffer console
+    # (framework-desktop, fbcon=vc:1-6) it is discarded. Hyprland's own log is under $XDG_RUNTIME_DIR/hypr.
     #
     # NOTE: modules/nixos/autologin and the flake templates name this file by
     # its literal path. Renaming it breaks autologin silently.

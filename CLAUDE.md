@@ -1216,8 +1216,13 @@ not fix it -- greetd's own clear still triggers the takeover.
 **Fix:** already in place on framework-desktop
 (`hosts/framework-desktop/configuration.nix`), in two halves that both matter:
 
-- `fbcon=vc:2-63` (1-based: tty2..tty63), so fbcon never binds tty1 and
-  nothing written there is drawn.
+- greetd on **tty7** (`services.greetd.settings.terminal.vt = lib.mkForce 7`)
+  with `fbcon=vc:1-6` (1-based: tty1..tty6), so fbcon never binds the
+  session's VT and nothing written there is drawn. NixOS fixes greetd to VT1
+  on purpose, hence the `mkForce`; its `getty@tty1` conflict and disabled
+  `autovt@tty1` stay, which is what keeps a login prompt from being drawn on
+  tty1 before greetd switches away. tty7 is past logind's `NAutoVTs` (6), so
+  no getty claims it.
 - The GDM handoff: `greeterManagesPlymouth`, greetd `Type=simple` with
   `ExecStartPre=-plymouth deactivate` (drop master, keep the fd and the last
   frame), and `plymouth-handoff.service`, which waits (≤ 30 s) for a non-Plymouth
@@ -1229,13 +1234,14 @@ What is left is Hyprland's own first modeset, seen as one black frame before
 the lock screen. That is expected; it would take patching Hyprland/aquamarine
 to avoid, which is not worth it.
 
-**The cost:** tty1 has no text console. Ctrl+Alt+F2 still works whenever
-logind is up (a failed or crashed session). An *emergency or rescue* shell
-runs on `/dev/console`, which is tty1, and logind is not running to start a
-getty on tty2, so that shell is invisible -- boot the previous generation
-(tap a key at power-on for the systemd-boot menu), which lacks the parameter.
-`console=tty2` would move it, but is untried: Plymouth also picks its
-terminal from `console=`.
+**Recovery:** tty1 keeps its text console, so an emergency or rescue shell
+(which runs on `/dev/console`, tty1) is visible. Ctrl+Alt+F2 is the login
+console whenever logind is up; Ctrl+Alt+F1 is an empty tty1, since greetd's
+module keeps a getty off it.
+
+An earlier version put greetd on tty1 and used `fbcon=vc:2-63` instead. That
+also worked, but left an emergency shell invisible, because logind is not
+running in emergency mode to start a getty on tty2.
 
 framework13 and framework16 do not have it. Nothing in it is
 amdgpu-specific, but it is untested on their GPUs, so try it per host before
