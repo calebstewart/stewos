@@ -15,6 +15,8 @@ let
 
   mkLua = lib.generators.mkLuaInline;
 
+  useHyprsplit = cfg.shell != "strata";
+
   # Hyprland identifies a monitor by an EDID description prefixed with "desc:".
   # Position and mode are "WxH" strings; "preferred" passes through as-is.
   mkMonitorSpec = mon: {
@@ -67,7 +69,9 @@ in
     # ext-session-lock from its "Cannot re-lock" check when it was given a
     # locker command. A lock arriving from anywhere else is denied with a
     # protocol error that kills the shell.
-    stewos.desktop.lockCommand = lib.mkDefault "${caelestiaLockCommand}";
+    stewos.desktop.lockCommand = lib.mkIf (cfg.shell == "caelestia") (
+      lib.mkDefault "${caelestiaLockCommand}"
+    );
 
     wayland.windowManager.hyprland = {
       enable = true;
@@ -76,7 +80,10 @@ in
       # hyprlang has been deprecated upstream since Hyprland 0.55.
       configType = "lua";
 
-      extraLuaFiles = {
+      # hyprsplit gives each monitor its own numbered workspaces, which only
+      # the stewos keymap (./bindings.nix) uses. strata's projects are named
+      # workspaces and its keymap has no numbered ones, so it is not loaded.
+      extraLuaFiles = lib.mkIf useHyprsplit {
         "hyprsplit/init" = {
           autoLoad = false;
           content = builtins.readFile "${
@@ -99,7 +106,7 @@ in
       settings = {
         # Rendered as "local hyprsplit = require(...)" ahead of every other
         # call, so the workspace actions in ./bindings.nix can reference it.
-        hyprsplit._var = mkLua ''require("hyprsplit")'';
+        hyprsplit = lib.mkIf useHyprsplit { _var = mkLua ''require("hyprsplit")''; };
 
         monitor = [
           # Fallback for any monitor not described in stewos.desktop.monitors
@@ -173,8 +180,10 @@ in
     # exemption scoped to this handover instead of leaving re-locking open for
     # the rest of the session the way the config option would.
     #
-    # Output is deliberately not redirected, so the watchdog and the compositor
-    # both land in "journalctl -u greetd".
+    # Output is not redirected, and it does not reach the journal: greetd
+    # connects the session's stdout and stderr to its VT (tty1). On a host
+    # without a framebuffer console there (framework-desktop, fbcon=vc:2-63)
+    # it is discarded. Hyprland's own log is under $XDG_RUNTIME_DIR/hypr.
     #
     # NOTE: modules/nixos/autologin and the flake templates name this file by
     # its literal path. Renaming it breaks autologin silently.

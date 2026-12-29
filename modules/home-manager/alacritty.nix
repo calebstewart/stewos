@@ -21,7 +21,9 @@ in
         };
 
         font = {
-          normal.family = lib.mkDefault "JetBrainsMono Nerd Font Mono";
+          # mkForce, not mkDefault: strata's home module sets this at mkDefault
+          # too, and two definitions at one priority do not merge.
+          normal.family = lib.mkForce "JetBrainsMono Nerd Font Mono";
         };
 
         colors = lib.mkDefault (

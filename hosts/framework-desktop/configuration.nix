@@ -9,6 +9,7 @@
     ../common/workstation.nix
     inputs.nur.modules.nixos.default
     inputs.nixos-hardware.nixosModules.framework-desktop-amd-ai-max-300-series
+    inputs.strata.nixosModules.default
   ];
 
   # The NixOS release this machine was first installed from. Per-machine on
@@ -16,11 +17,37 @@
   # DO NOT CHANGE.
   system.stateVersion = "24.05";
 
+  # doas and run0 through polkit (modules/nixos/elevate.nix), tried here
+  # first. The setuid OpenDoas stays as `doas-setuid` until the trial is
+  # over; then this moves to hosts/common/workstation.nix without the
+  # fallback.
+  stewos.elevate = {
+    enable = true;
+    keepSetuidFallback = true;
+  };
+
   # Appended to the silent-boot parameters set by the workstation profile.
   boot.kernelParams = [
     "ttm.pages_limit=29360128"
     "ttm.page_pool_size=29360128"
   ];
+
+  # strata's boot splash, handed straight to the session: greetd deactivates
+  # Plymouth instead of waiting for it to exit, and strata quits it once
+  # Hyprland is DRM master, so the splash's last frame stays up until
+  # Hyprland's first modeset. hideConsole keeps fbcon off tty1, where greetd's
+  # clear-screen would otherwise bring up a text console between the two; it
+  # also makes an emergency shell on tty1 invisible. See "A text console
+  # flashes between Plymouth and the desktop" in CLAUDE.md, and strata's
+  # nix/nixos-module.nix.
+  #
+  # The system cannot see the home's palette (home-manager is standalone), so
+  # the splash names the same scheme as home.nix's colorScheme.
+  programs.strata.plymouth = {
+    enable = true;
+    hideConsole = true;
+    colors = inputs.nix-colors.colorSchemes.catppuccin-mocha.palette;
+  };
 
   # Hibernation is off on this machine, and it is not a preference -- an S4
   # attempt here bricks the GPU until the PSU is unplugged. 128 GiB of RAM
@@ -158,9 +185,8 @@
     "TS_DEBUG_FIREWALL_MODE=nftables"
   ];
 
-  hardware.logitech.wireless = {
-    enable = true;
-  };
+  # hidraw access for the MX Master 4's daemon (stewos.mxctl in home.nix).
+  stewos.mxctl.enable = true;
 
   programs.steam = {
     enable = true;

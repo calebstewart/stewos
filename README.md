@@ -55,16 +55,17 @@ normally. `inputs` arrives once, through `specialArgs` set in `flake.nix`.
 | Host | Platform | Notes |
 |------|----------|-------|
 | `framework-desktop` | `x86_64-linux` | AMD Framework Desktop, Secure Boot, ollama, tailscale |
+| `framework13` | `x86_64-linux` | Framework Laptop 13 Pro (Intel Core Ultra Series 3), Secure Boot |
 | `framework16` | `x86_64-linux` | Framework 16 laptop, Secure Boot |
 | `huntress-mbp` | `aarch64-darwin` | Apple Silicon MacBook, work machine |
 | `gaming-windows` | `x86_64-windows` | Windows 11 desktop, through winpkgs, with a NixOS-WSL distro |
 | `framework16-win` | `x86_64-windows` | The Windows side of `framework16`'s dual boot, on its own disk |
 
-The two Framework machines share `hosts/common/workstation.nix`, which holds the
+The Framework machines share `hosts/common/workstation.nix`, which holds the
 Secure Boot setup, silent boot, plain suspend and the StewOS modules they both
 run. Anything genuinely machine-specific stays in that machine's
 `configuration.nix`, including `system.stateVersion`, which must never follow a
-shared default, and whether the machine hibernates -- framework16 does,
+shared default, and whether the machine hibernates -- the laptops do,
 framework-desktop deliberately does not.
 
 The Windows machines share `hosts/common/windows/`, split the same way the
@@ -158,6 +159,7 @@ Enabled under `stewos.*` in a NixOS configuration.
 | `autologin` | greetd with regreet, logging straight into a session |
 | `containers` | Docker, with Compose and Docker compatibility options |
 | `desktop-services` | Portals, polkit and the services a graphical session needs |
+| `elevate` | `doas` and `run0` without setuid: a root helper asks polkit with the exact command in the prompt, then starts that command as a transient unit |
 | `greeter` | Display manager, as an alternative to `autologin` |
 | `looking-glass` | Looking Glass client for VM display passthrough, with the client config modelled as options |
 | `sshd` | SSH server, with address and port options |
@@ -166,7 +168,8 @@ Enabled under `stewos.*` in a NixOS configuration.
 
 `networking`, `security` and `user` have no enable flag -- they apply
 unconditionally as part of the module set. `security` is what replaces `sudo`
-with `doas`; `user` creates the account described by `stewos.user`.
+with `doas` (the setuid OpenDoas, unless `elevate` takes its place); `user`
+creates the account described by `stewos.user`.
 
 ## Home-Manager Modules
 
@@ -180,7 +183,7 @@ Enabled under `stewos.*` in a Home-Manager configuration.
 | `oh-my-posh` | The prompt, shared by zsh and PowerShell, coloured from the nix-colors palette, with a root/elevation indicator |
 | `git` | Git with SSH signing and per-directory identities |
 | `rofi` | Rofi launcher, themed through the RASI DSL |
-| `services.nixos-update-manager` | Update tray daemon from the [nixos-update-manager](https://github.com/calebstewart/nixos-update-manager) flake; `update-manager.nix` here only supplies StewOS defaults (palette colours, desktop terminal, Claude) |
+| `services.nixos-update-manager` | Update daemon from the [nixos-update-manager](https://github.com/calebstewart/nixos-update-manager) flake, a strata overlay tile under strata and a tray item elsewhere; `update-manager.nix` here only supplies StewOS defaults (frontend, palette colours, desktop terminal, Claude, pushing lock bumps, quiet personal inputs) |
 | `alacritty` | Terminal emulator |
 | `firefox` | Firefox, with addons from NUR |
 | `bat` | Syntax-highlighted `cat` |
@@ -301,7 +304,8 @@ own is enough.
 
 ## Conventions
 
-- Privilege escalation is `doas`, not `sudo`
+- Privilege escalation is `doas`, not `sudo`. On hosts with `stewos.elevate`
+  that `doas` (and `run0`) goes through polkit, with the command in the prompt
 - Git forces SSH URLs for GitHub and signs commits with an SSH key
 - `system.stateVersion` is per-machine; Home-Manager's is shared
 - Platform differences go through `lib.mkIf pkgs.stdenv.isLinux`

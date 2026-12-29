@@ -37,8 +37,9 @@ in
     # Set the default location for the flake repository
     programs.nh.flake = lib.mkDefault "${config.users.users.${cfg.username}.home}/git/stewos";
 
-    # Allow the default user to use 'doas' for privesc
-    security.doas.extraRules = [
+    # Allow the default user to use 'doas' for privesc (the setuid OpenDoas;
+    # stewos.elevate's doas asks polkit instead).
+    security.doas.extraRules = lib.mkIf config.security.doas.enable [
       {
         users = [ cfg.username ];
         keepEnv = true;

@@ -14,6 +14,7 @@ stewos/
 ├── pkgs/              # Package definitions; plain callPackage derivations
 │   └── default.nix    # Explicit list of every package in the scope
 ├── lib/               # Pure helpers: takes a nixpkgs lib, returns functions
+│   ├── caelestia.nix  # The caelestia shell's colour scheme from a base16 palette
 │   ├── desktop.nix    # Shared desktop helpers (command line construction)
 │   ├── rofi.nix       # Rofi command line construction
 │   ├── rasi/          # RASI DSL for Rofi theme generation
@@ -26,9 +27,10 @@ stewos/
 │   └── nix-darwin/    # macOS system modules
 ├── hosts/             # Machine-specific configuration only
 │   ├── common/        # Policy shared between machines
-│   │   ├── workstation.nix # the two Framework machines' NixOS side
+│   │   ├── workstation.nix # the Framework machines' NixOS side
 │   │   └── windows/        # every Windows machine: configuration.nix + home.nix
 │   ├── framework-desktop/  # AMD Framework desktop
+│   ├── framework13/        # Framework Laptop 13 Pro (Intel Core Ultra Series 3)
 │   ├── framework16/        # Framework 16 laptop
 │   ├── framework16-win/    # Windows side of framework16's dual boot, via winpkgs
 │   ├── huntress-mbp/       # Apple Silicon MacBook (work)
@@ -121,7 +123,7 @@ fresh `Get-VM` right after the first apply still returns nothing. A VHDX
 outside the user's own profile may also need NTFS access granted by hand;
 VMMS only handles the ACLs on disks it attaches.
 
-`hosts/common/workstation.nix` carries the policy the two Framework machines
+`hosts/common/workstation.nix` carries the policy the Framework machines
 share. `system.stateVersion` deliberately stays per-host and must never move
 into shared configuration.
 
@@ -273,21 +275,143 @@ Create `/hosts/{hostname}/` with `configuration.nix`, `home.nix` and (for NixOS)
 | `stewos.autologin` | greetd + regreet, straight into a session |
 | `stewos.containers` | Docker (Podman is present but commented out) |
 | `stewos.desktop-services` | Portals, polkit, graphical session services |
+| `stewos.elevate` | `doas` and `run0` through polkit, not setuid, with the command in the prompt -- see below. framework-desktop only so far, with `keepSetuidFallback` |
 | `stewos.greeter` | Display manager; alternative to `autologin` |
 | `stewos.looking-glass` | Looking Glass client; its config is modelled as options |
+| `stewos.mxctl` | udev rule giving the seat hidraw access to Logitech devices, for the home tree's `stewos.mxctl` daemon -- see "mxctl" below |
 | `stewos.sshd` | SSH server |
 | `stewos.virtualisation` | KVM/QEMU/libvirt + VFIO hooks |
 | `stewos.zsa` | udev rules for ZSA keyboards |
 
 `networking.nix`, `security.nix` and `user.nix` have no enable flag and apply
-unconditionally. `security.nix` is what disables `sudo` in favour of `doas`;
+unconditionally. `security.nix` is what disables `sudo` in favour of `doas`
+(the setuid OpenDoas at `mkDefault`; `stewos.elevate` decides when it is on);
 `user.nix` creates the account described by `stewos.user`.
+
+### stewos.elevate
+
+`stewos.elevate` (`modules/nixos/elevate.nix`, `pkgs/elevate/`, Rust) replaces
+the setuid `doas` with one that asks polkit, and shadows systemd's `run0`
+with the same thing. The point is the prompt: strata's card (and
+hyprpolkitagent's dialog) shows the exact command line, the target user, the
+directory and who asked, where real run0 can only say "start transient unit
+'run-p…'".
+
+How it fits together:
+
+- `doas` / `run0` are one unprivileged client binary; argv[0] picks OpenDoas's
+  command line (`-u -s -n -L`) or run0's subset (`-u -g -D --setenv --pty
+  --pipe --no-ask-password`). Anything else is refused, never approximated.
+- It connects to `stewos-elevate.socket` (`/run/stewos-elevate.sock`,
+  `SOCK_SEQPACKET`, `Accept=yes`, group `wheel`, mode 0660), which starts one
+  `stewos-elevate@` (root, sandboxed) per request.
+- The helper reads who asked from `SO_PEERCRED`/`SO_PEERPIDFD`, resolves
+  argv[0] on the *unit's* PATH (`stewos.elevate.path`), and calls polkit's
+  `CheckAuthorization` for `art.calebstew.stewos.elevate` with
+  `command_line`, `directory`, `from`, `environment` and `polkit.message`.
+  On a yes it calls `StartTransientUnit` itself with run0's properties
+  (`PAMName=systemd-run0`, `Type=exec`, `Description=[doas] …`), with the
+  client's pty or stdin/stdout/stderr, waits, and returns the exit status.
+
+Things that are the way they are on purpose:
+
+- **There has to be a root helper.** systemd 262's `StartTransientUnit`
+  checks `manage-units` before it reads the properties and passes polkit only
+  `unit` and `verb`, and polkitd accepts details only from uid 0 (or an
+  action's owner). A wrapper around `systemd-run` can only pick the unit's
+  *name*, which the client controls and is therefore worse than nothing.
+  strata#363 (patch systemd to pass the command) would make the helper
+  shrinkable to a translator, not unnecessary today.
+- **The helper both authorises and starts.** That is what makes the prompt
+  honest: it is rendered from the same parsed request the unit is built from,
+  and the request is a closed schema (`deny_unknown_fields`, no unit
+  properties). Do not add a field that reaches the unit without also reaching
+  the prompt.
+- **The command is in the message**, not only in a detail:
+  `polkit.message` is `Run as root: $(command_line) in $(directory)`, which
+  polkitd expands, so pkttyagent (which shows nothing but the message) names
+  the command too; strata's card shows it twice. The expansion is one pass --
+  an inserted value is not rescanned, so an argument reading `$(from)` stays
+  literal -- and only names that pass `plain_name` go into the template.
+- **The command line is escaped, never truncated** (`src/quote.rs`):
+  everything outside printable ASCII becomes `\uXXXX` inside `$'…'`, and so
+  does a run of three or more spaces. Not a table of dangerous Unicode: bidi
+  overrides, right-to-left letters, blanks, combining marks and homoglyphs
+  (`/etc/p\u0430sswd`) are all just "not ASCII". `arguments` gives the count.
+- **The polkit subject is the client itself**, by its `SO_PEERPIDFD` (no
+  pid fallback, no parent), with `auth_admin_keep`. polkit counts another
+  client as the same subject only when it has the same uid, the same living
+  parent, cgroup and terminal, so a kept authorisation covers the next doas
+  from the same shell (or nh) for five minutes, but not a doas run by a
+  script that shell starts (a different parent). That is narrower than doas's
+  `persist`, and it is not bound to the command: any doas from that shell in
+  those five minutes runs without asking (it still logs). `doas -L` revokes
+  the session's kept authorisations; one granted through pkttyagent is
+  scoped to that client process and polkit lets nobody revoke it, so it
+  lapses on its own, and `-L` says so.
+- **`from` is informational.** It is the parent's comm (which the parent
+  picks), its pid, the terminal and the client's cgroup leaf. Never decide on
+  it.
+- **The working directory is the caller's or an error.** One the target
+  cannot enter (`doas -u bob` from a 0700 home) is refused before the prompt,
+  rather than quietly replaced.
+- **The environment is fresh** (target's HOME/USER/SHELL, the module's PATH,
+  a fixed `TERMINFO_DIRS`, `DOAS_USER`/`SUDO_*`) plus `TERM`, `COLORTERM`,
+  `LANG`, `LANGUAGE` and `LC_*` -- and those only when the value has no `/`
+  or `%`, so none can name a file. Nothing that points root at a path
+  (`TERMINFO`, `NIX_PATH`, `SSH_AUTH_SOCK`, `LD_PRELOAD`) is inherited,
+  because inherited variables are not in the prompt. Pass it explicitly
+  (`env VAR=… cmd`, which nh does, or `run0 --setenv`) and it is. The
+  `systemd-run0` PAM session then applies `/etc/pam/environment`, so on
+  NixOS `PATH` and `TERMINFO_DIRS` end up as the system profile's.
+- **The helper is bounded**: 10 s to send a request, 16 connections per uid
+  and 64 in all, `MemoryMax`/`TasksMax`, a bounded signal queue. systemd's
+  signals are matched on its unique bus name, and a lost `JobRemoved` is
+  caught by the unit's `Job` property. Whatever fails after the start, a
+  guard stops the unit.
+- **Some things are accepted, not fixed.** Before polkit is asked, the error
+  messages say whether a path exists and whether the target can enter a
+  directory, to any member of wheel. The command line is in the journal
+  (`stewos-elevate@` logs it, and the unit's description is it), so secrets
+  on a command line are logged, as with sudo. `doas-setuid` under
+  `keepSetuidFallback` is ordinary OpenDoas and its own way around all of
+  this. Nix `trusted-users` are root in effect without asking anyone. The
+  `systemd-run0` PAM stack has no `pam_systemd`, so the command gets no
+  logind session of its own (as with run0). The module sets
+  `dev.tty.legacy_tiocsti = 0` at `mkDefault`, because pipe mode hands the
+  command the caller's terminal.
+- **A switch never touches a running helper** (`restartIfChanged`,
+  `stopIfChanged`, `X-StopOnRemoval` all false): the request it serves may be
+  the `doas nixos-rebuild switch` doing the switch.
+- **Without a graphical agent** (SSH, a console) the client starts
+  `pkttyagent` for itself, as run0 does: `--fallback` in a logind session,
+  plain outside one (polkitd ignores fallbacks for a sessionless subject).
+  "In a session" is polkit's rule, not logind's `GetSessionByPID`: a desktop
+  terminal runs under `user@.service`, in no session, and polkit counts it
+  as in its user's *display* session. Asking logind alone made a desktop
+  `doas` start pkttyagent as a plain agent, which polkit prefers to
+  strata's, so the prompt went to the terminal instead of the card. With
+  strata running, strata's card wins and a terminal `doas` brings up the
+  card.
+- **No passwordless path**: no polkit rule returns YES for the action, and it
+  does not affect `nixos-update-apply@` (whose `passwordlessGroup` stays null).
+- **The command is not a child of the shell** -- the price of not being
+  setuid, shared with run0: no inherited rlimits, namespaces or cgroup, and
+  it cannot work from inside a container or bwrap sandbox.
+
+The rollout is staged: framework-desktop runs it with `keepSetuidFallback`,
+which keeps nixpkgs' OpenDoas whole but renames its wrapper `doas-setuid`
+(otherwise `/run/wrappers/bin/doas` would shadow ours). Once that has held up,
+it moves to `hosts/common/workstation.nix` without the fallback. The way in
+when the helper is broken and there is no fallback is `systemd-run --pty
+bash` (systemd's own generic prompt), or the previous boot generation.
+`nix build .#checks.x86_64-linux.elevate -L` is its VM test.
 
 ### Microphone noise cancellation
 
 `stewos.audio.noiseCancellation` writes one `pipewire.conf.d` drop-in loading
 `libpipewire-module-filter-chain` with `rnnoise-plugin`'s LADSPA suppressor.
-Both Framework machines get it from `hosts/common/workstation.nix`.
+The Framework machines get it from `hosts/common/workstation.nix`.
 
 The part worth knowing is that it is a **WirePlumber smart filter**
 (`filter.smart = true` on the source node, and deliberately *no*
@@ -356,9 +480,12 @@ winpkgs refuses files that mention it.
 | `stewos.git` | Git with SSH signing and per-directory identities |
 | `stewos.delta` | delta as git's pager for diff/log/show/blame, side-by-side with line numbers. Only `enable` is exposed; everything else is home-manager's `programs.delta.options`. `syntax-theme = "base16"` so it follows the terminal palette exactly as `stewos.bat` does, rather than reading `colorScheme` itself. No shell aliases or wrappers: delta styles plain `diff` and grep output piped to it unaided, and reads the same `[delta]` git config when it does |
 | `stewos.rofi` | Rofi, themed through the RASI DSL |
-| `services.nixos-update-manager` | Update tray daemon from the `nixos-update-manager` flake (external, not a `stewos.*` module). `update-manager.nix` imports the upstream module and only fills in StewOS defaults -- `flakePath`, the desktop terminal, `nvim`, Claude from `llm-agents`, palette-derived icon colours -- each as `mkDefault`; hosts enable and customise it at the upstream namespace. See "update-manager" below |
+| `services.nixos-update-manager` | Update daemon from the `nixos-update-manager` flake (external, not a `stewos.*` module): a tray item, or a strata overlay tile under `shell = "strata"`. `update-manager.nix` imports the upstream module and only fills in StewOS defaults -- `flakePath`, the frontend, `autoPush`, `quietInputs`, the desktop terminal, `nvim`, Claude from `llm-agents`, palette-derived icon colours -- each as `mkDefault`; hosts enable and customise it at the upstream namespace. See "update-manager" below |
 | `programs.yasb` | YASB status bar, Windows only. Deliberately *not* a `stewos.*` module: it is written in winpkgs' shape (`package` from winget, `settings` → `~/.config/yasb/config.yaml`, `style` → `styles.css`, the `YASB` Run value or `service.enable` for steward) so it can be upstreamed to winpkgs as is. The StewOS-specific parts are the `options ? windows` guard around `config` and the `null` fallback in `package`'s default (the docs host pages force every default on a Linux stub), both of which go when it moves. `stewos.desktop` turns it on for every Windows home and configures it (`desktop/windows/yasb.nix`); the module itself only knows YASB. As a service, a changed file restarts the unit, because winpkgs replaces files rather than modifying them and YASB's watcher only sees modifications |
+| `programs.lavish` | The `lavish-axi` HTML artifact editor (`pkgs/lavish-axi`) and its `lavish` skill, linked into each agent under `agents.{claude-code,codex,opencode,copilot}`. Not a `stewos.*` module, like `programs.yasb`. Each agent defaults on when home-manager's own `programs.<agent>.enable` is set and finds its skill directory through `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`COPILOT_HOME` in `home.sessionVariables`. The package rewrites upstream's skill from `npx -y lavish-axi` to the installed binary, with `--replace-fail` so a reworded skill breaks the build. It also exempts two lockfile entries from pnpm's `trustPolicy` by exact version; after a version bump, drop each one once the fetch passes without it. No host enables it at present: strata's design mode covers it on framework13, and the module and package are kept unused |
 | `stewos.embermug-tray` | Ember Mug tray app; a thin wrapper over the `embermug-tray` flake's own home-manager module (`services.embermug-tray`), which owns the unit, package and QSettings file |
+| `stewos.auto-brightness` | Backlight from the ambient light sensor through home-manager's `services.wluma`, Linux only; framework13 enables it. wluma reads the IIO sensor from sysfs directly (iio-sensor-proxy is not involved) and writes through logind, so no group or udev change is needed. It *learns* from any change it did not make itself (keys, strata's slider) and never undoes one; `initialBrightness` seeds its table once, because adaptive wluma predicts nothing for a light level it has never been shown. `screenContent` is off by default: sampling the screen costs battery |
+| `stewos.mxctl` | Device daemon for the MX Master 4 (any Logitech HID++ 2.0 mouse with the haptic feature), Linux only. Applies `haptics.level` on every connect and serves haptics on the session bus; never plays one itself. See "mxctl" below |
 | `stewos.alacritty`, `stewos.firefox`, `stewos.bat`, `stewos.eza`, `stewos.zoxide`, `stewos.direnv` | Straightforward per-program modules |
 
 ## Desktop Configuration
@@ -372,7 +499,7 @@ desktop/
 ├── default.nix   # imports + cross-platform config + binding shape assertions
 ├── linux/        # hyprland, style, bindings, theme, polkit, xdg
 ├── darwin/       # aerospace, karabiner, autoraise, raycast
-└── windows/      # komorebi, yasb (bar + launcher), bindings (whkd), theme, services; masir
+└── windows/      # komorebi, yasb or caelestia (the shell), bindings (whkd), theme, services; masir
 ```
 
 All three platform directories are imported unconditionally and every file
@@ -395,6 +522,11 @@ Options at `stewos.desktop`:
 - `bindings` - Keybindings, keyed by a name of your choosing
 - `modifier` - Global keybinding modifier prefix, enum `SUPER`/`ALT`/`CTRL`/`SHIFT` (default `SUPER`)
 - `terminal` - Terminal package (default Alacritty)
+- `shell` - The shell: bar, launcher, notifications. `null`, `"caelestia"`,
+  `"yasb"` or `"strata"`, from `vocabulary.nix`. Each backend sets its own default with
+  `mkDefault` and asserts on one it cannot run: Linux defaults to `"caelestia"`
+  and also runs `"strata"` (see below), Windows defaults to `"yasb"` and also
+  runs `"caelestia"`, macOS stays `null`
 - `wallpaper` - Path to wallpaper image
 - `fonts.ui`, `fonts.monospace` - `{name, package, size}`, shared by every toolkit.
   `monospace` defaults to `nerd-fonts.jetbrains-mono` on Windows: nixpkgs builds
@@ -457,7 +589,8 @@ following) on keys Linux leaves free. Things to know:
   expects. The two halves are separate configurations and cannot see each
   other: a host that turns steward off in `configuration.nix` must also turn
   the four `service.enable`s off in `home.nix`, or nothing starts them.
-- **The bar and the launcher are YASB** (`windows/yasb.nix`, stylesheet
+- **The bar and the launcher are YASB by default** (`stewos.desktop.shell =
+  "yasb"`; `windows/yasb.nix`, stylesheet
   `windows/yasb.css` set from `windows/theme.nix`), replacing komorebi-bar and
   Flow Launcher, which stay at winpkgs' default of off. Do not leave
   komorebi-bar configured beside it: komorebi reserves a `work_area_offset` for
@@ -472,6 +605,52 @@ following) on keys Linux leaves free. Things to know:
   same way and counted by the duplicate check, but whkd's pause does not
   silence it. A host that turns `programs.flow-launcher.enable` back on gets
   `launcher` routed to Flow through whkd again.
+- **`stewos.desktop.shell = "caelestia"` runs the Linux hosts' shell on
+  Windows** (`windows/caelestia.nix`), in YASB's place; `gaming-windows` sets
+  it. The QML is upstream's, unmodified, run under a Windows build of
+  Quickshell (`github:calebstewart/quickshell`, branch `windows`) whose
+  modules stand in for the ones caelestia imports. Things to know:
+  - **Two packages, neither built here.** `pkgs/quickshell-windows` pins a
+    release zip from the fork's CI: `quickshell.exe`, Qt, and caelestia's C++
+    plugin built against that Qt. `pkgs/caelestia-shell/windows.nix` is the
+    `caelestia-shell` input's QML with the files under `windows/` laid over it
+    -- `Brightness.qml` and `Nmcli.qml`, which upstream implements by running
+    Linux tools, replaced whole rather than patched.
+  - **The plugin and the QML must be one caelestia revision**, and an
+    assertion compares them. A flake update that moves `caelestia-shell`
+    fails evaluation until a new bundle exists: bump
+    `ci/windows/versions.env` in the fork, push a `windows-*` tag, then update
+    `version`, `hash` and `caelestiaRev` in `pkgs/quickshell-windows`.
+  - **Settings are `programs.caelestia.settings`**, the option the Linux
+    hosts set, written to `%LOCALAPPDATA%\caelestia\shell.json`. Only
+    `settings` is read; upstream's module must stay disabled on Windows,
+    where its unit would run a store path. home-manager's own
+    `programs.quickshell` asserts Linux, which is why there is no
+    `programs.quickshell` module here.
+  - **The unit starts Quickshell through `cmd`**, to expand
+    `%LOCALAPPDATA%`. Naming the program and leaving it to `PATH` fails on
+    the first apply: steward gives a unit a fresh environment but looks the
+    program up on its own `PATH` from sign-in.
+  - **The config is `xdg.configFile`, not `home.file`.** winpkgs sets
+    `XDG_CONFIG_HOME` to `AppData\Roaming`, and Quickshell honours it.
+  - **komorebi's 74 px `global_work_area_offset` is YASB's only.** Caelestia
+    reserves its own space with Windows, which komorebi already tiles inside.
+  - **`launcher` goes through whkd** under caelestia, as an IPC call to the
+    running shell, so unlike YASB's it is silenced by the pause combination.
+  - **Colours are `config.colorScheme`**, through `lib/caelestia.nix`'s
+    `mkScheme`, written to `%LOCALAPPDATA%\caelestia\scheme.json`. On Linux
+    caelestia's CLI writes that file; there is no CLI on Windows, and without
+    the file the shell uses its built-in pink scheme. Base16 has sixteen
+    colours and caelestia about sixty Material roles, so most are mixtures:
+    adjust the ratios in `mkScheme`, not the generated file.
+  - **The outer gap is closed with a negative `default_workspace_padding`.**
+    komorebi has no outer gap to zero; `-5` cancels the container padding at
+    the screen edge so windows meet caelestia's frame, as `gaps_out` does on
+    Linux. Windows are not rounded to match: the frame is drawn above them
+    and its rounded corners cover theirs.
+  - **The tray filter is a list of what to hide** (`bar.tray.hiddenIcons`);
+    caelestia has no "show only these". An id is the program's name without
+    `.exe`, and `explorer` covers every icon Explorer owns. Hosts set it.
 - **The pause combination** (`programs.whkd.pause`, game mode) is a whkd
   directive, not a binding; it is counted by the duplicate-combination
   assertion all the same.
@@ -481,11 +660,73 @@ following) on keys Linux leaves free. Things to know:
   zsh hosts use, not an upstream theme. `sudo pwsh` shows a red `⚡` in front
   of the path; nothing else distinguishes an elevated session.
 
+### strata on Linux
+
+`stewos.desktop.shell = "strata"` (framework13 and framework-desktop) runs strata
+instead of caelestia, from the `strata` input's home-manager module. strata is
+the whole Linux desktop, not just a shell: bar, palette, notifications, lock
+screen, idle chain, **keymap** and project daemon. The split is deliberate --
+strata owns how the desktop behaves, StewOS owns what is this machine's or this
+user's. `linux/strata.nix` only hands strata the modifier, colours, terminal
+and wallpaper, and adds the keys that run StewOS packages. The rest of the
+Linux backend steps aside rather than being duplicated:
+
+- **The keymap is strata's, not `stewos.desktop.bindings`.** strata's is built
+  around projects (named workspaces, no numbered ones) and the scrolling
+  layout; see "Keys" in strata's README. `linux/bindings.nix` renders nothing
+  under strata, and `strata.nix` asserts that no binding a host set for Linux
+  is left unrendered. Change keys through `programs.strata.binds.<name>`
+  (`.key`, `.enable = false`); `strata.nix` adds only `new-uuid` (`U`)
+  there. `M` is strata's system monitor, so there is no VM menu key. Do not
+  route strata's keys back through
+  the neutral vocabulary: the actions do not map (columns, projects).
+- `linux/hyprland.nix` does not load hyprsplit, which only the numbered
+  workspaces of the stewos keymap use.
+- `linux/default.nix` guards everything caelestia's (the module, the wallpaper
+  activation, the `KillMode` override, the hypridle sleep guard) on the shell.
+  The `KillMode` mkIf sits above the unit name, because on the leaf it still
+  declares an empty `caelestia.service`.
+- `linux/style.nix` leaves strata the gaps, borders, rounding and layout, which
+  strata sets at `mkDefault`; a plain definition here would override it.
+- The idle chain is strata's (`programs.strata.idle`: 180 lock / 300 dpms /
+  600 suspend, through hypridle). framework13 sets `idle.suspendCommand` to
+  `suspend-then-hibernate` in its `home.nix`, because hibernation is per-host
+  policy; framework-desktop keeps the plain-suspend default on purpose (see
+  "The desktop wakes up with a dead GPU") and only lengthens the timeouts to
+  600 / 900 / 1200.
+- The wallpaper is a `swaybg` unit (`stewos-wallpaper`); strata draws none.
+- The lock is strata's (`programs.strata.lock`, with `gnomeKeyring` on for the
+  same autologin reason as caelestia's), and `lockCommand` is its
+  `lock.command` for the start-locked handover.
+- The polkit agent is strata's. `linux/polkit.nix` guards on the shell and
+  leaves `services.hyprpolkitagent` off, because two agents in one session
+  conflict; every other Linux host keeps hyprpolkitagent.
+
+strata is a `github:` input tracking its `main` branch, so a strata change
+reaches StewOS once it is pushed and `stewctl flake update strata` runs. To try
+local strata work first (optional, and nothing needs to be committed), build
+with `--override-input strata path:/home/caleb/git/strata`.
+
+Tray items (embermug-tray, say) live in the
+hold-modifier overlay's "In the background" box, filtered by
+`programs.strata.tray.hidden`; there is no bar tray. The update manager is
+not one of them: under strata it is an overlay tile (see "update-manager").
+Things strata does not
+have yet: an OSD, and Caelestia's dashboard and sidebar.
+
 The shell UI is `caelestia-shell`, and it owns the pieces a Hyprland setup would
 otherwise wire up individually: the locker, idle handling, notifications, the
-bar and the wallpaper daemon. There are deliberately no hypridle / hyprlock /
-hyprpaper / swaync / waybar modules here -- do not add them back without
-checking whether caelestia already covers it.
+bar and the wallpaper daemon. There are deliberately no hyprlock / hyprpaper /
+swaync / waybar modules here -- do not add them back without checking whether
+caelestia already covers it.
+
+The one exception is hypridle, which runs as a **sleep guard only**
+(`desktop/linux/default.nix`): no listeners, `before_sleep_cmd = "loginctl
+lock-session"`, `inhibit_sleep = 3`. caelestia locks on logind's
+`PrepareForSleep` but takes no delay inhibitor, so logind does not wait for
+it and a resume can briefly show the unlocked desktop. hypridle holds the
+inhibitor until Hyprland reports the session locked. Do not give it idle
+listeners or a `lock_cmd`: idle handling and the locker stay caelestia's.
 
 `stewos.rofi` is still a real module and is enabled per-host; caelestia does not
 replace the launcher.
@@ -531,36 +772,130 @@ unmapped scheme still evaluates. That map is the right home for them: `pkgs/`
 is for derivations and `lib/` takes a pkgs-free nixpkgs lib, so neither can
 return a package.
 
+### mxctl
+
+`mxctl` (`pkgs/mxctl/`, Rust) replaces Solaar for the MX Master 4.
+`stewos.mxctl` runs `mxctl daemon` as a systemd user unit (`Type = dbus`),
+and framework-desktop and framework13 enable it. It speaks HID++ 2.0 over `/dev/hidraw*`
+itself; it does not use Solaar, logiops or libudev.
+
+**The daemon is a device manager and nothing else.** It finds the mouse,
+pushes the configured settings to it, and exposes the device on the session
+bus. It never plays a haptic on its own: no notification watcher, no event
+hooks. When a buzz happens is for the caller to decide -- caelestia, Hyprland,
+a script -- through the bus API or `mxctl haptic play <waveform>`. Do not add
+triggers to the daemon.
+
+```
+service    io.github.calebstewart.mxctl
+object     /io/github/calebstewart/mxctl
+interface  io.github.calebstewart.mxctl.Mouse1
+  PlayHaptic(s waveform)       errors: …mxctl.Error.{NotConnected,UnknownWaveform,Unsupported,Device}
+  Connected b, Name s, Transport s, HapticLevel y, HapticWaveforms as   (all emit PropertiesChanged)
+```
+
+Things to know:
+
+- **Feature indices are looked up, never hard-coded.** The haptic feature is
+  ID `0x19B0`; its *index* in the device's table moves between firmwares and
+  is resolved through the root feature on every connect. Device index is the
+  receiver slot (1-6) or `0xFF` on Bluetooth.
+- **Settings are reapplied on every reconnect** -- a receiver's `0x41` link
+  notification, or wireless device status (`0x1D4B`) reporting a reconnect.
+  They do not survive the mouse sleeping, switching host or power cycling,
+  which is the real reason a daemon exists at all.
+- **Waveforms are firmware-gated.** Function 0 of the haptic feature returns a
+  bitmask, and `PlayHaptic` refuses anything outside it. `HapticWaveforms` is
+  the list for the connected unit; `mxctl haptic list --all` is every name
+  mxctl knows.
+- **Software ID `0x0C`**, chosen to collide with no other HID++ tool (Solaar
+  uses `0x0B`). Replies are matched on it, so mxctl and Solaar can share a node.
+- **Access to hidraw comes from the NixOS-side `stewos.mxctl.enable`**
+  (`modules/nixos/mxctl.nix`), which hands the package's
+  `70-mxctl.rules` (`pkgs/mxctl/udev/`) to `services.udev.packages`: `uaccess`
+  on hidraw for vendor `046d` on USB and Bluetooth, the HID++ half of Solaar's
+  rules. The number matters -- `uaccess` only works before `73-seat-late`, so
+  `services.udev.extraRules` (`99-local.rules`) would do nothing. It replaced
+  `hardware.logitech.wireless.enable`, whose rules are `solaar.udev` and so
+  build all of Solaar; do not go back to it for access alone. The home module
+  cannot assert it; the daemon logs a permission error naming the option
+  instead.
+- **The config is a store path on the command line**, not a file in
+  `~/.config`, so changing an option rewrites the unit and a switch restarts
+  the daemon.
+- **Pairing is not mxctl's job.** For the rare Bolt pairing, run
+  `nix run nixpkgs#solaar -- pair`; `70-mxctl.rules` covers the receiver, so
+  it needs no rules of its own.
+- **`zbus::connection::Builder::name` is not used**, deliberately. Despite its
+  documentation, zbus 5 requests the name without `DoNotQueue` there, so a
+  second daemon would queue for the name and drive the mouse alongside the
+  first. The name is requested by hand and a second instance exits.
+
 ### update-manager
 
-The update tray daemon is **not in this repository**. It lives at
+The update daemon is **not in this repository**. It lives at
 `github:calebstewart/nixos-update-manager` (a flake input) and is consumed
-only through its `homeModules.default`, which declares
-`services.nixos-update-manager.*`. That repository's own `CLAUDE.md` carries
-the design notes -- the check/build/apply stages, the review dialog, failure
-reports, the icon grammar -- so look there before changing daemon behaviour;
+only through its `homeModules.default` and `nixosModules.default`, which both
+declare `services.nixos-update-manager.*` on their own side. That repository's
+own `CLAUDE.md` carries the design notes -- the check/build/apply stages, the
+review dialog, failure reports, the icon grammar, the strata frontend -- so look there before changing daemon behaviour;
 nothing about how it works is decided here.
 
 What StewOS adds is `modules/home-manager/update-manager.nix`, which declares
 no options. It imports the upstream module and supplies, as `mkDefault`, the
-values upstream leaves null or required: `flakePath` (`~/git/stewos`),
+values upstream leaves null or required, and StewOS's own policy:
+`flakePath` (`~/git/stewos`),
 `terminal` (`config.stewos.desktop.terminal`), `editor` (`nvim`, a PATH name
 so it is the nixvim-wrapped one), `claudePackage` (from `llm-agents`, which
 tracks releases nixpkgs lags), and the nine `icons.*` colours from
 `config.colorScheme.palette` -- cool slots while the daemon works (0D
 checking, 0C building, 0E applying), warm when it is the user's turn (0A
-decide, 09 fix the checkout, 08 broke). Those defaults live here rather than
+decide, 09 fix the checkout, 08 broke). The policy: `autoPush` is on, because
+every machine updates the same repository, so a lock bump one applies is pushed
+to `origin` and the others adopt it at their next check instead of bumping the
+lock again; and `quietInputs` lists the personal inputs (`embermug-tray`,
+`nixos-update-manager`, `steward`, `strata`, `winpkgs`), whose many daily
+moves would otherwise make every scheduled check notify. Keep that list in
+step with the personal flakes under "Flake Inputs". Those defaults live here rather than
 upstream because upstream may not know about `stewos.desktop`, nix-colors or
 `llm-agents`, and they are `mkDefault` so a host overrides any of them at
-`services.nixos-update-manager.*` directly. Both Framework hosts set only
-`enable`.
+`services.nixos-update-manager.*` directly. The Framework hosts set
+`enable`, and framework-desktop alone a `checkInterval` (without one,
+`quietInputs` has nothing to silence).
+
+Under `stewos.desktop.shell = "strata"` the module sets `frontend = "strata"`:
+the daemon is one tile in strata's overlay,
+`external:art.calebstew.NixOSUpdateManager/updates`, instead of a tray item.
+Two things to know:
+
+- **The tile is not named in `programs.strata.overlay.tiles`.** Naming it
+  would approve it without asking, but any definition of that list replaces
+  strata's whole default, which StewOS would then have to restate, and only 8
+  tiles show, so one appended at the end can drop off a laptop's overlay.
+  Unnamed, strata asks to approve it once and then shows it in the `external`
+  slot. Until it is approved (or whenever strata is not running) the daemon
+  falls back to its tray item.
+- **Troubleshoot starts a strata-hosted agent** there (`strata agent spawn`),
+  so `claudePackage` is only the tray fallback's; the terminal still opens the
+  failure report. The agent works on a worktree branch of its own, which has
+  to be merged before the next check.
+
+The NixOS side is upstream's `nixosModules.default`, imported bare in
+`modules/nixos/default.nix` and enabled for every Framework machine in
+`hosts/common/workstation.nix`. It installs `nixos-update-apply@.service`,
+which the daemon applies the system half through instead of `run0`, so the
+polkit prompt names the system being activated. The daemon looks for the
+template at every apply, so neither side needs to know about the other.
+`passwordlessGroup` stays null on purpose: starting that unit is root in
+effect.
 
 Names to know: the unit is `nixos-update-manager.service`, state lives in
 `~/.cache/nixos-update-manager`, and the update branch is upstream's default
-`nixos-update`. The daemon refuses to check, build or apply while the checkout
-has uncommitted changes (its *Blocked* state), so after editing this repo it
-stays quiet until the work is committed -- that is the intended behaviour, not
-a fault. `packages.<system>` here no longer carries the daemon or its icons;
+`nixos-update`. Checks and builds read committed `main` only, so they run
+whatever the checkout's state; an *apply* is refused while the checkout has
+uncommitted changes (its *Blocked* state), so after editing this repo an
+update waits until the work is committed -- that is the intended behaviour,
+not a fault. `packages.<system>` here no longer carries the daemon or its icons;
 they come from the input's own outputs, built against our nixpkgs through
 `follows`.
 
@@ -577,7 +912,9 @@ by hand here -- and giving the repo a second palette source alongside
 
 ## Conventions
 
-- **Privilege escalation**: Uses `doas` instead of `sudo`
+- **Privilege escalation**: Uses `doas` instead of `sudo`; with
+  `stewos.elevate` that `doas` (and `run0`) goes through polkit rather than
+  setuid
 - **Git**: SSH URLs forced for GitHub, SSH key signing
 - **State versions**: `system.stateVersion` is per-host (in `hosts/*/configuration.nix`);
   Home-Manager's 25.05 is shared in `modules/home-manager/default.nix`
@@ -620,8 +957,9 @@ the consumer's. `templates/nixos-single/` is a worked example.
 
 ### Personal Flakes (github:calebstewart)
 - `embermug-tray` - Ember Mug system tray app
-- `nixos-update-manager` - Update tray daemon; consumed through its
-  `homeModules.default` (`services.nixos-update-manager`), never as a package
+- `nixos-update-manager` - Update daemon; consumed through its
+  `homeModules.default` and `nixosModules.default`
+  (`services.nixos-update-manager` on each side), never as a package
   here. Its own `CLAUDE.md` holds the design notes
 - `winpkgs` - Windows configurations (`mkWindowsHost`, and `mkHome` for a
   `*-windows` system); also the source of `pkgs.winpkgs.getExe`, which the
@@ -630,6 +968,12 @@ the consumer's. `templates/nixos-single/` is a worked example.
   flake's). `mkWindowsHost` imports its system module and turns it on by
   default; `mkHome` imports its home module, which writes `systemd.user.*` as
   its units
+- `strata` - The Hyprland desktop framework13 is trying in caelestia's place
+  (`stewos.desktop.shell = "strata"`). `github:calebstewart/strata`, on
+  `main`; follows this flake's `nixpkgs` and `home-manager`. Its
+  `nixosModules.default` is imported by framework-desktop and framework13
+  (their `configuration.nix`), for the boot splash (`programs.strata.plymouth`; see "A text console flashes between
+  Plymouth and the desktop")
 
 ### External Custom Flakes
 - `caelestia-shell` (github:caelestia-dots/shell) - Shell UI framework. Consumed
@@ -789,14 +1133,15 @@ image it cannot write.
 `hosts/framework-desktop/configuration.nix` sets `AllowHibernation`,
 `AllowSuspendThenHibernate` and `AllowHybridSleep` to false and turns on
 `security.protectKernelImage`, which adds `nohibernate` to the kernel command
-line; `hosts/framework-desktop/home.nix` retargets caelestia's third idle
-timeout from `suspend-then-hibernate` to plain `suspend`. Both halves are
-needed: without the second, the shell would still ask for a sleep verb systemd
-now refuses, and the machine would never suspend at all.
+line; `hosts/framework-desktop/home.nix` leaves strata's `idle.suspendCommand`
+at its plain `systemctl suspend` default (and, when the host ran caelestia,
+retargeted its third idle timeout the same way). Both halves are needed:
+without the second, the shell would ask for a sleep verb systemd now refuses,
+and the machine would never suspend at all.
 
-Hibernation is therefore **per-host, not shared policy**. framework16 opts in
-from its own `configuration.nix`; `hosts/common/workstation.nix` grants only
-`AllowSuspend`.
+Hibernation is therefore **per-host, not shared policy**. framework16 and
+framework13 opt in from their own `configuration.nix`;
+`hosts/common/workstation.nix` grants only `AllowSuspend`.
 
 Two things to know before touching this:
 
@@ -858,6 +1203,76 @@ pgrep -af gnome-keyring                         # only --daemonize --login
 
 Do not chase this as a wrong password. If the keyring genuinely has a different
 password the message is identical, so check the ordering above first.
+
+### A text console flashes between Plymouth and the desktop
+
+**Symptom:** the boot goes Plymouth -> a text console (a cursor, then the
+start of Hyprland's stdout) -> the desktop.
+
+**It is not the initrd.** amdgpu is already in it (`hardware.amdgpu.initrd`,
+from nixos-hardware), Plymouth moves from simpledrm to amdgpu there without
+fbcon, and the scripted initrd no longer exists, so there is no
+`boot.initrd.systemd.enable` to turn on. Neither is a lever.
+
+**Cause:** greetd. Before the session it sets tty1 to `KD_TEXT`, writes a
+clear-screen to it and hands it to the session as stdout/stderr
+(`session/worker.rs`). The kernel has
+`FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y`, so that first write is what makes
+fbcon take tty1 and modeset onto it. Nothing was holding DRM master to stop
+it: stock `plymouth-quit` only waits for `systemd-user-sessions`, so Plymouth
+was gone before greetd started, and greetd's `Type=idle` then held the
+console up for up to 5 s more. Redirecting the session's output alone does
+not fix it -- greetd's own clear still triggers the takeover.
+
+**Fix:** strata's NixOS module (`inputs.strata.nixosModules.default`), which
+framework-desktop and framework13 import from their `configuration.nix` and
+turn on with
+`programs.strata.plymouth = { enable = true; hideConsole = true; colors = …; }`.
+The handoff is strata's now, not ours; read `nix/nixos-module.nix` there
+before changing it. It is two halves that both matter:
+
+- `hideConsole` adds `fbcon=vc:2-63` (1-based: tty2..tty63), so fbcon never
+  binds tty1 and nothing written there is drawn.
+- With greetd, the GDM handoff: `greeterManagesPlymouth`, greetd
+  `Type=simple` with `ExecStartPre=-plymouth deactivate` (drop master, keep
+  the fd and the last frame), and `strata-plymouth-handoff.service`, which
+  waits (≤ 10 s) for a non-Plymouth DRM master and then runs
+  `plymouth quit --retain-splash`. Quitting before then closes Plymouth's fd,
+  and the fbdev restore on the last close blanks the screen.
+
+`plymouth.enable` also sets the theme to strata's own splash, so
+`stewos.base`'s `spin` is a `mkDefault`. `colors` names the same nix-colors
+scheme as `home.nix`'s `colorScheme`: home-manager is standalone, so the
+system cannot read the home's palette, and the two must be changed together.
+The module's other defaults (polkit, portals, fwupd, udisks,
+`NIXOS_OZONE_WL`, dconf) were all on already for both hosts.
+
+What is left is Hyprland's own first modeset, seen as one black frame before
+the lock screen. That is expected; it would take patching Hyprland/aquamarine
+to avoid, which is not worth it.
+
+**The cost:** tty1 has no text console. Ctrl+Alt+F2 still works whenever
+logind is up (a failed or crashed session). An *emergency or rescue* shell
+runs on `/dev/console`, which is tty1, and logind is not running to start a
+getty on tty2, so that shell is invisible -- boot the previous generation
+(tap a key at power-on for the systemd-boot menu), which lacks the parameter.
+`console=tty2` would move it, but is untried: Plymouth also picks its
+terminal from `console=`.
+
+**Do not move greetd off tty1** to get the console back there. It was tried
+(greetd on tty7, `fbcon=vc:1-6`) and the machine never reached a session.
+Plymouth puts tty1 in `VT_PROCESS` mode and its keyboard in `K_OFF`, and a
+*deactivated* Plymouth does not acknowledge a VT release, so greetd blocked
+for good in `VT_SETACTIVATE(7)`: the splash froze, went black when the
+handoff timed out, and Ctrl+Alt+Fx did nothing because the kernel
+sees no keys in `K_OFF`. On tty1 greetd never switches, which is why the
+handoff works there. Getting the VT switch to work means Plymouth must have
+fully exited first, which is the fbdev-restore blank (and a likely cursor on
+tty1) the handoff exists to avoid.
+
+framework16 does not have it: it runs caelestia, not strata. Moving this into
+`hosts/common/workstation.nix` would mean importing strata's NixOS module
+there too.
 
 ### Darwin home configuration pairs home-manager master with stable nixpkgs
 

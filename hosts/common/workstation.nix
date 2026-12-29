@@ -1,5 +1,5 @@
 # Policy shared by the Framework machines: Secure Boot via lanzaboote, a silent
-# boot, the StewOS modules they both run, and plain suspend.
+# boot, the StewOS modules they all run, and plain suspend.
 #
 # Hibernation is *not* shared policy. Whether S4 is viable depends on the
 # machine's swap-to-RAM ratio and on whether its GPU survives the suspend path,
@@ -72,7 +72,6 @@ in
 
     # Disable logging
     consoleLogLevel = 0;
-    initrd.verbose = false;
   };
 
   # Plain suspend is all that is shared. A host that wants S4 sets
@@ -87,4 +86,10 @@ in
 
   # Enable power management so we can see the battery
   services.upower.enable = true;
+
+  # Each machine's home runs the update manager, so install the unit it
+  # applies the system half of an update through. The polkit prompt then names
+  # the system being activated rather than an anonymous run0 unit. The password
+  # is still asked: passwordlessGroup would amount to passwordless root.
+  services.nixos-update-manager.enable = true;
 }

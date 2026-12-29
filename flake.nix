@@ -125,6 +125,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.winpkgs.follows = "winpkgs";
     };
+
+    # strata, the Hyprland desktop that replaces caelestia on framework13
+    # (stewos.desktop.shell = "strata"). Tracks the repository's main branch;
+    # to try uncommitted strata work, build with
+    # `--override-input strata path:/home/caleb/git/strata`.
+    strata = {
+      url = "github:calebstewart/strata";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
   };
 
   outputs =
@@ -291,6 +301,13 @@
                 home.username = user.username;
                 stewos.user = user;
                 stewos.stewctl.attribute = "${user.username}@${hostname}";
+                # winpkgs evaluates home-manager with the pkgs it was given
+                # (useNixpkgsModule = false), where defining nixpkgs.overlays
+                # is an assertion failure. stylix defines its overlays whenever
+                # this is on, and it defaults to on even with stylix.enable
+                # off; stylix's own NixOS integration turns it off the same
+                # way under home-manager.useGlobalPkgs.
+                stylix.overlays.enable = false;
               }
             ]
             ++ modules;
@@ -479,8 +496,16 @@
       # Building the documentation is the check. It evaluates every module tree,
       # every host and every package's meta, and refuses to finish if an option
       # has no description -- which is a good deal more than "does it evaluate".
+      #
+      # The one exception is stewos.elevate, which replaces doas: a mistake
+      # there locks the machine's owner out of root, so its VM test is a check
+      # of its own (pkgs/elevate/vm-test.nix).
       checks.${docsSystem} = {
         inherit docs;
+        elevate = import ./pkgs/elevate/vm-test.nix {
+          pkgs = pkgsFor.${docsSystem};
+          module = ./modules/nixos/elevate.nix;
+        };
       };
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
@@ -495,6 +520,16 @@
           modules = [
             ./hosts/framework-desktop/hardware-configuration.nix
             ./hosts/framework-desktop/configuration.nix
+          ];
+        };
+
+        framework13 = mkNixOSHost {
+          hostname = "framework13";
+          system = "x86_64-linux";
+          user = caleb;
+          modules = [
+            ./hosts/framework13/hardware-configuration.nix
+            ./hosts/framework13/configuration.nix
           ];
         };
 
@@ -550,6 +585,13 @@
           modules = [ ./hosts/framework-desktop/home.nix ];
         };
 
+        "caleb@framework13" = mkHome {
+          system = "x86_64-linux";
+          hostname = "framework13";
+          user = caleb;
+          modules = [ ./hosts/framework13/home.nix ];
+        };
+
         "caleb@framework16" = mkHome {
           system = "x86_64-linux";
           hostname = "framework16";
@@ -565,7 +607,9 @@
         };
       };
 
-      # "nix run .#<hostname>-vm" boots a host's configuration in a VM.
+      # "nix run .#<hostname>-vm" boots a host's configuration in a VM. Not for
+      # the WSL distros surfaced under nixosConfigurations: they have no initrd,
+      # so system.build.vm cannot evaluate.
       apps.x86_64-linux = {
         docs = {
           type = "app";
@@ -585,6 +629,6 @@
           program = "${host.config.system.build.vm}/bin/run-${hostname}-vm";
           meta.description = "Boot the ${hostname} configuration in a VM";
         }
-      ) self.nixosConfigurations;
+      ) (lib.removeAttrs self.nixosConfigurations (lib.attrNames wslHosts));
     };
 }

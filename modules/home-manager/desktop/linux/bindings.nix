@@ -5,6 +5,9 @@
 # what each neutral name means to Hyprland, plus the default keymap, which is
 # contributed back into "stewos.desktop.bindings" so a host can override any of
 # it by name.
+#
+# Not under strata: strata ships its own keymap, built around projects and the
+# scrolling layout, and ./strata.nix adds to it through programs.strata.binds.
 {
   inputs,
   pkgs,
@@ -345,7 +348,7 @@ let
   duplicates = lib.unique (lib.filter (combo: lib.count (c: c == combo) combos > 1) combos);
 in
 {
-  config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux) {
+  config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux && cfg.shell != "strata") {
     assertions = [
       {
         assertion = unknownKeys == [ ];

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  stewos-elevate's one action. stewos-elevated (root) checks it for the
+  process that ran doas or run0 (or that process's parent), passing the
+  command, directory and requester as details; the message is the helper's
+  own polkit.message ("Run a command as root").
+
+  An administrator's password every time, kept for polkit's five minutes, in
+  every kind of session: doas's `persist` held over SSH too. No rule anywhere
+  returns YES for it.
+-->
+<policyconfig>
+  <vendor>StewOS</vendor>
+  <vendor_url>https://github.com/calebstewart/stewos</vendor_url>
+
+  <action id="art.calebstew.stewos.elevate">
+    <description>Run a command as another user</description>
+    <message>Authentication is required to run a command as another user.</message>
+    <icon_name>dialog-password</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

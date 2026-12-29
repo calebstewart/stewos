@@ -1,0 +1,19 @@
+[package]
+name = "stewos-elevate"
+version = "0.1.0"
+edition = "2021"
+description = "doas and run0 that start the command as a transient unit, authorised by polkit with a prompt that names it"
+license = "MIT"
+
+[[bin]]
+name = "stewos-elevate"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[profile.release]
+strip = true

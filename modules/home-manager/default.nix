@@ -11,6 +11,7 @@
     ../common/user.nix
 
     ./alacritty.nix
+    ./auto-brightness.nix
     ./bat.nix
     ./delta.nix
     ./desktop
@@ -20,6 +21,9 @@
     ./firefox.nix
     ./ghostty.nix
     ./git.nix
+    ./lavish.nix
+    ./mote-bridge.nix
+    ./mxctl.nix
     ./neovim
     ./oh-my-posh.nix
     ./rofi.nix
