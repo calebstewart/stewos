@@ -4,7 +4,7 @@
   fetchFromGitHub,
   fetchPnpmDeps,
   nodejs,
-  pnpm_10,
+  pnpm_11,
   pnpmConfigHook,
   makeWrapper,
 }:
@@ -21,14 +21,14 @@ stdenv.mkDerivation (finalAttrs: {
 
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs) pname version src;
-    pnpm = pnpm_10;
-    fetcherVersion = 3;
-    hash = "sha256-YVsLAKCwhOCSxritwE9Wad+lAmDfcZdaHQ8XlUszAQo=";
+    pnpm = pnpm_11;
+    fetcherVersion = 5;
+    hash = "sha256-ANch3g7hYr+wua8KGApSi6j7plPN5H1IZAc9WDR3Z9o=";
   };
 
   nativeBuildInputs = [
     nodejs
-    pnpm_10
+    pnpm_11
     pnpmConfigHook
     makeWrapper
   ];
