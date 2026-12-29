@@ -31,8 +31,8 @@
   };
 
   stewos = {
-    # The MX Master 4. hardware.logitech.wireless.enable in configuration.nix
-    # grants the hidraw access the daemon needs.
+    # The MX Master 4. stewos.mxctl.enable in configuration.nix grants the
+    # hidraw access the daemon needs.
     mxctl.enable = true;
 
     desktop = {

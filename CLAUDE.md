@@ -278,6 +278,7 @@ Create `/hosts/{hostname}/` with `configuration.nix`, `home.nix` and (for NixOS)
 | `stewos.elevate` | `doas` and `run0` through polkit, not setuid, with the command in the prompt -- see below. framework-desktop only so far, with `keepSetuidFallback` |
 | `stewos.greeter` | Display manager; alternative to `autologin` |
 | `stewos.looking-glass` | Looking Glass client; its config is modelled as options |
+| `stewos.mxctl` | udev rule giving the seat hidraw access to Logitech devices, for the home tree's `stewos.mxctl` daemon -- see "mxctl" below |
 | `stewos.sshd` | SSH server |
 | `stewos.virtualisation` | KVM/QEMU/libvirt + VFIO hooks |
 | `stewos.zsa` | udev rules for ZSA keyboards |
@@ -809,15 +810,22 @@ Things to know:
   mxctl knows.
 - **Software ID `0x0C`**, chosen to collide with no other HID++ tool (Solaar
   uses `0x0B`). Replies are matched on it, so mxctl and Solaar can share a node.
-- **Access to hidraw comes from `hardware.logitech.wireless.enable`** on the
-  NixOS side, which installs Solaar's udev rules (`uaccess` for Logitech
-  receivers and Bluetooth devices). The home module cannot assert it; the
-  daemon logs a permission error naming the option instead.
+- **Access to hidraw comes from the NixOS-side `stewos.mxctl.enable`**
+  (`modules/nixos/mxctl.nix`), which hands the package's
+  `70-mxctl.rules` (`pkgs/mxctl/udev/`) to `services.udev.packages`: `uaccess`
+  on hidraw for vendor `046d` on USB and Bluetooth, the HID++ half of Solaar's
+  rules. The number matters -- `uaccess` only works before `73-seat-late`, so
+  `services.udev.extraRules` (`99-local.rules`) would do nothing. It replaced
+  `hardware.logitech.wireless.enable`, whose rules are `solaar.udev` and so
+  build all of Solaar; do not go back to it for access alone. The home module
+  cannot assert it; the daemon logs a permission error naming the option
+  instead.
 - **The config is a store path on the command line**, not a file in
   `~/.config`, so changing an option rewrites the unit and a switch restarts
   the daemon.
 - **Pairing is not mxctl's job.** For the rare Bolt pairing, run
-  `nix run nixpkgs#solaar -- pair`.
+  `nix run nixpkgs#solaar -- pair`; `70-mxctl.rules` covers the receiver, so
+  it needs no rules of its own.
 - **`zbus::connection::Builder::name` is not used**, deliberately. Despite its
   documentation, zbus 5 requests the name without `DoNotQueue` there, so a
   second daemon would queue for the name and drive the mouse alongside the

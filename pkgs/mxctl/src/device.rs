@@ -276,8 +276,8 @@ impl Manager {
             }
             Err(_) if !self.failed.insert(name.clone()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => eprintln!(
-                "/dev/{name}: permission denied; the udev rules from \
-                 hardware.logitech.wireless.enable grant the seat's user access"
+                "/dev/{name}: permission denied; the udev rule from the NixOS \
+                 option stewos.mxctl.enable grants the seat's user access"
             ),
             Err(e) => eprintln!("/dev/{name}: {e}"),
         }

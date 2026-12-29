@@ -7,8 +7,8 @@
 # caller's business, through `PlayHaptic` or `mxctl haptic play`.
 #
 # The daemon opens the mouse's hidraw node as the user, so the system needs
-# udev rules granting the seat that access; `hardware.logitech.wireless.enable`
-# installs them. A home cannot see its system's configuration, so this is not
+# udev rule granting the seat that access: the NixOS tree's `stewos.mxctl`
+# installs it. A home cannot see its system's configuration, so this is not
 # asserted -- the daemon logs a permission error naming the option instead.
 {
   lib,

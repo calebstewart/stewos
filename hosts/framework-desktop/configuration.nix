@@ -185,9 +185,8 @@
     "TS_DEBUG_FIREWALL_MODE=nftables"
   ];
 
-  hardware.logitech.wireless = {
-    enable = true;
-  };
+  # hidraw access for the MX Master 4's daemon (stewos.mxctl in home.nix).
+  stewos.mxctl.enable = true;
 
   programs.steam = {
     enable = true;

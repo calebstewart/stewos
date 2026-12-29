@@ -13,9 +13,16 @@ rustPlatform.buildRustPackage {
       ./Cargo.toml
       ./Cargo.lock
       ./src
+      ./udev
     ];
   };
   cargoLock.lockFile = ./Cargo.lock;
+
+  # The hidraw access the daemon needs, for the NixOS side of stewos.mxctl to
+  # hand to services.udev.packages.
+  postInstall = ''
+    install -Dm644 udev/70-mxctl.rules -t $out/lib/udev/rules.d
+  '';
 
   meta = {
     description = "Device daemon and CLI for Logitech HID++ mice with haptic feedback";
