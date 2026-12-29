@@ -1,0 +1,21 @@
+# mxctl: give the seat's user read/write access to Logitech hidraw nodes.
+#
+# The HID++ part of Solaar's rules, without its uinput rule (mxctl injects no
+# input). TAG+="uaccess" only takes effect before 73-seat-late.rules, hence
+# the number; installed through services.udev.extraRules it would land in
+# 99-local.rules and do nothing.
+#
+# Write access is the point (every HID++ request is a write), and it is also
+# what lets a seated user flash a device's firmware. Solaar's rules grant the
+# same thing.
+
+ACTION=="remove", GOTO="mxctl_end"
+SUBSYSTEM!="hidraw", GOTO="mxctl_end"
+
+# A Bolt or Unifying receiver, or a mouse on a cable.
+ATTRS{idVendor}=="046d", TAG+="uaccess", GOTO="mxctl_end"
+
+# A mouse on Bluetooth: bus 0005, vendor 046D.
+KERNELS=="0005:046D:*", TAG+="uaccess"
+
+LABEL="mxctl_end"

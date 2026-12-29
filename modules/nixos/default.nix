@@ -25,6 +25,7 @@
     ./elevate.nix
     ./greeter.nix
     ./looking-glass
+    ./mxctl.nix
     ./networking.nix
     ./security.nix
     ./sshd.nix

@@ -124,9 +124,8 @@
     ${pkgs.systemd}/bin/systemctl try-restart fprintd.service
   '';
 
-  hardware.logitech.wireless = {
-    enable = true;
-  };
+  # hidraw access for the MX Master 4's daemon (stewos.mxctl in home.nix).
+  stewos.mxctl.enable = true;
 
   # nixos-hardware's speaker tuning (hardware.framework.laptop13.audioEnhancement)
   # stays off: its own description says it is tuned for the classic chassis and
