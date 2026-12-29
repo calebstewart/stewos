@@ -165,7 +165,6 @@
 
           overlays = [
             (import ./overlays inputs)
-            (import ./overlays/fixes.nix)
             inputs.nur.overlays.default
           ];
         }
