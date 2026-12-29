@@ -155,6 +155,23 @@
     # before it restarts, a screen plugged in while locked) the desktop shows.
     lock.desktopFade.enable = true;
 
+    # Show weather predictions on desktop widgets
+    weather.enable = true;
+
+    # Location is used for night light sunrise/sunset and for weather
+    location = {
+      latitude = 41.3557;
+      longitude = -72.0995;
+    };
+
+    # Night light from sunset to sunrise
+    nightLight = {
+      schedule = {
+        from = "sunset";
+        to = "sunrise";
+      };
+    };
+
     # Design mode: agents can show an HTML design beside the session and take
     # pinned notes on it.
     agents.design.enable = true;
