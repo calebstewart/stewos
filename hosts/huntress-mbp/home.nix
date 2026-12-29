@@ -11,6 +11,7 @@
     # Setup our desktop
     desktop = {
       enable = true;
+      shell = "strata";
       modifier = "ALT";
       terminal = pkgs.ghostty-bin;
 

@@ -498,7 +498,7 @@ desktop/
 ├── vocabulary.nix# the modifier/action/direction lists the options are typed against
 ├── default.nix   # imports + cross-platform config + binding shape assertions
 ├── linux/        # hyprland, style, bindings, theme, polkit, xdg
-├── darwin/       # aerospace, karabiner, autoraise, raycast
+├── darwin/       # aerospace, karabiner, autoraise, raycast, strata
 └── windows/      # komorebi, yasb or caelestia (the shell), bindings (whkd), theme, services; masir
 ```
 
@@ -526,7 +526,7 @@ Options at `stewos.desktop`:
   `"yasb"` or `"strata"`, from `vocabulary.nix`. Each backend sets its own default with
   `mkDefault` and asserts on one it cannot run: Linux defaults to `"caelestia"`
   and also runs `"strata"` (see below), Windows defaults to `"yasb"` and also
-  runs `"caelestia"`, macOS stays `null`
+  runs `"caelestia"`, macOS defaults to `null` and also runs `"strata"`
 - `wallpaper` - Path to wallpaper image
 - `fonts.ui`, `fonts.monospace` - `{name, package, size}`, shared by every toolkit.
   `monospace` defaults to `nerd-fonts.jetbrains-mono` on Windows: nixpkgs builds

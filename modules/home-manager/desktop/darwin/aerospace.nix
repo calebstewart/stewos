@@ -227,7 +227,9 @@ let
         action = "resize-grow";
       };
 
+      # strata has this key: the project this display showed before.
       workspace-back-and-forth = {
+        enable = cfg.shell != "strata";
         key = "tab";
         action = "workspace-back-and-forth";
       };

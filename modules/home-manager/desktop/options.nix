@@ -306,7 +306,7 @@ in
         Each platform's backend sets its own default and runs the shells it
         can; asking for one it cannot is an error that says which it does.
         Linux runs "caelestia". Windows runs "yasb", its default, or
-        "caelestia". macOS runs none: the menu bar is the system's.
+        "caelestia". macOS runs none by default, or "strata".
       '';
       type = lib.types.nullOr (lib.types.enum vocabulary.shells);
       default = null;

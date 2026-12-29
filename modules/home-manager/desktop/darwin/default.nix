@@ -19,16 +19,16 @@ in
     ./karabiner.nix
     ./autoraise.nix
     ./raycast.nix
+    ./strata.nix
   ];
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
     assertions = [
       {
-        assertion = cfg.shell == null;
+        assertion = cfg.shell == null || cfg.shell == "strata";
         message = ''
           stewos.desktop.shell = "${toString cfg.shell}" is not supported on
-          macOS, which has no shell backend: the menu bar is the system's and
-          Raycast is the launcher. Leave it unset.
+          macOS, which runs "strata" or none.
         '';
       }
       {
