@@ -14,7 +14,6 @@
 }:
 let
   cfg = config.stewos.desktop;
-  toml = pkgs.formats.toml { };
 
   inherit (inputs.self.lib.desktop) mkCommandLine;
 
@@ -324,91 +323,85 @@ in
       _: binding: lib.mapAttrs (_: lib.mkDefault) binding
     ) defaultBindings;
 
-    home.packages = [ pkgs.aerospace ];
-
-    launchd.agents.aerospace = {
+    # home-manager's module rather than a config file of our own, so that other
+    # modules can add settings. It sets start-at-login to false itself.
+    programs.aerospace = {
       enable = true;
+      launchd.enable = true;
 
-      config = {
-        ProgramArguments = [ "${pkgs.aerospace}/Applications/AeroSpace.app/Contents/MacOS/AeroSpace" ];
-        KeepAlive = true;
-        RunAtLoad = true;
-      };
-    };
+      settings = {
+        enable-normalization-flatten-containers = true;
+        enable-normalization-opposite-orientation-for-nested-containers = true;
+        default-root-container-layout = "tiles";
+        default-root-container-orientation = "horizontal";
+        on-focused-monitor-changed = [ "move-mouse monitor-lazy-center" ];
+        automatically-unhide-macos-hidden-apps = true;
+        key-mapping.preset = "qwerty";
 
-    xdg.configFile."aerospace/aerospace.toml".source = toml.generate "aerospace.toml" {
-      start-at-login = false;
-      enable-normalization-flatten-containers = true;
-      enable-normalization-opposite-orientation-for-nested-containers = true;
-      default-root-container-layout = "tiles";
-      default-root-container-orientation = "horizontal";
-      on-focused-monitor-changed = [ "move-mouse monitor-lazy-center" ];
-      automatically-unhide-macos-hidden-apps = true;
-      key-mapping.preset = "qwerty";
+        gaps.inner = {
+          horizontal = 5;
+          vertical = 5;
+        };
 
-      gaps.inner = {
-        horizontal = 5;
-        vertical = 5;
-      };
+        gaps.outer = {
+          left = 0;
+          bottom = 0;
+          top = 0;
+          right = 0;
+        };
 
-      gaps.outer = {
-        left = 0;
-        bottom = 0;
-        top = 0;
-        right = 0;
-      };
+        mode.main.binding = lib.listToAttrs (map mkBinding active) // {
+          # The service mode is a backend concept with no counterpart on Linux,
+          # so it stays here rather than in the shared binding vocabulary.
+          "${lib.toLower cfg.modifier}-shift-semicolon" = "mode service";
+        };
 
-      mode.main.binding = lib.listToAttrs (map mkBinding active) // {
-        # The service mode is a backend concept with no counterpart on Linux,
-        # so it stays here rather than in the shared binding vocabulary.
-        "${lib.toLower cfg.modifier}-shift-semicolon" = "mode service";
-      };
+        workspace-to-monitor-force-assignment = {
+          "1" = "main";
+          "2" = "main";
+          "3" = "main";
+          "4" = "main";
+          "5" = "main";
+          "6" = [
+            "secondary"
+            "main"
+          ];
+          "7" = [
+            "secondary"
+            "main"
+          ];
+          "8" = [
+            "secondary"
+            "main"
+          ];
+          "9" = [
+            "secondary"
+            "main"
+          ];
+          "10" = [
+            "secondary"
+            "main"
+          ];
+        };
 
-      workspace-to-monitor-force-assignment = {
-        "1" = "main";
-        "2" = "main";
-        "3" = "main";
-        "4" = "main";
-        "5" = "main";
-        "6" = [
-          "secondary"
-          "main"
-        ];
-        "7" = [
-          "secondary"
-          "main"
-        ];
-        "8" = [
-          "secondary"
-          "main"
-        ];
-        "9" = [
-          "secondary"
-          "main"
-        ];
-        "10" = [
-          "secondary"
-          "main"
-        ];
-      };
-
-      mode.service.binding = {
-        esc = [
-          "reload-config"
-          "mode main"
-        ];
-        r = [
-          "flatten-workspace-tree"
-          "mode main"
-        ];
-        f = [
-          "layout floating tiling"
-          "mode main"
-        ];
-        backspace = [
-          "close-all-windows-but-current"
-          "mode main"
-        ];
+        mode.service.binding = {
+          esc = [
+            "reload-config"
+            "mode main"
+          ];
+          r = [
+            "flatten-workspace-tree"
+            "mode main"
+          ];
+          f = [
+            "layout floating tiling"
+            "mode main"
+          ];
+          backspace = [
+            "close-all-windows-but-current"
+            "mode main"
+          ];
+        };
       };
     };
   };
