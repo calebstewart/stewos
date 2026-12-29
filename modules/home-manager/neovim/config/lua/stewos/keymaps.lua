@@ -71,7 +71,31 @@ map("<leader>cx", "<cmd>Claude stop<CR>", "Stop Claude Session")
 map("<leader>ss", "<cmd>Shortcut search<CR>", "Search Stories")
 map("<leader>sm", "<cmd>Shortcut mine<CR>", "My Unfinished Stories")
 map("<leader>se", "<cmd>Shortcut epics<CR>", "Search Epics")
-map("<leader>sb", "<cmd>Shortcut story<CR>", "Open Current Branch's Story")
+-- With a Claude sidebar showing, the branch is Claude's: a session usually
+-- works in a worktree while this checkout sits on main. Neither plugin knows
+-- the other, so the glue is here. `package.loaded` rather than `require` so
+-- this never loads claude-code.nvim (lazy, on `:Claude`) just to ask.
+map("<leader>sb", function()
+  local sessions = package.loaded["claude-code.sessions"]
+  local session = sessions and sessions.peek()
+  if not (session and session.chat:valid() and session.chat:visible()) then
+    return vim.cmd("Shortcut story")
+  end
+  require("shortcut.git").branch_story(session.cwd, function(err, id, branch)
+    if id then
+      return vim.cmd("Shortcut story " .. id)
+    end
+    -- Claude's branch names no story (it is on main too, or detached): fall
+    -- back to the editor's, saying why.
+    vim.notify(
+      ("Claude's checkout %s; using the editor's branch"):format(
+        err and ("has no branch (" .. err .. ")") or ("is on '" .. branch .. "'")
+      ),
+      vim.log.levels.INFO
+    )
+    vim.cmd("Shortcut story")
+  end)
+end, "Open Current Branch's Story (Claude's, if open)")
 map("<leader>sn", "<cmd>Shortcut create<CR>", "New Story")
 map("<leader>sc", "<cmd>Shortcut comment<CR>", "Comment on Current Story")
 map("<leader>st", "<cmd>Shortcut state<CR>", "Change Story State")
