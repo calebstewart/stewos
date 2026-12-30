@@ -20,20 +20,6 @@
       # Put the "ALT" prefix above on the key this keyboard labels Command.
       swapCommandAlt = true;
 
-      # Ghostty is single-instance on macOS, so the stock "terminal" action's
-      # `open -na` cannot open a window; ask the running app for one instead.
-      bindings.terminal = {
-        action = null;
-        command.package = pkgs.writeShellApplication {
-          name = "ghostty-new-window";
-          text = ''
-            exec /usr/bin/osascript -e 'tell application "Ghostty"
-              new window
-            end tell'
-          '';
-        };
-      };
-
       wallpaper = pkgs.fetchurl {
         url = "https://images-assets.nasa.gov/image/art002e000191/art002e000191~large.jpg";
         sha256 = "sha256-SQfQAhWvyUM7X6u+fW89TjR7eYaOSXIS9XzVaXsQIIc=";
@@ -61,7 +47,6 @@
     ssm-session-manager-plugin
     aws-vault
     docker
-    raycast
     kubernetes-helm
     kubectl
     azure-cli

@@ -1,5 +1,5 @@
-# The macOS desktop: Aerospace for tiling, Raycast as the launcher, Karabiner
-# for the keyboard, and AutoRaise for focus-follows-mouse.
+# The macOS desktop: strata, which brings Aerospace and the keymap, and
+# Karabiner for the keyboard.
 #
 # Every file here guards its own config on "cfg.enable && isDarwin" rather than
 # being imported conditionally, because deciding what to import from
@@ -15,10 +15,7 @@ let
 in
 {
   imports = [
-    ./aerospace.nix
     ./karabiner.nix
-    ./autoraise.nix
-    ./raycast.nix
     ./strata.nix
   ];
 
