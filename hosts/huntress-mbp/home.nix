@@ -79,6 +79,10 @@
     "$HOME/.rd/bin"
   ];
 
+  programs.strata = {
+    agents.host.enable = true;
+  };
+
   programs.nixcord = {
     enable = true;
     discord.electron = {
