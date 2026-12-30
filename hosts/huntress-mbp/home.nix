@@ -82,6 +82,13 @@
     };
   };
 
+  # The comms space (Alt+C): these start at login, and their windows go there.
+  # Both are installed outside Nix.
+  programs.strata.spaces.comms.apps = {
+    slack.appId = "com.tinyspeck.slackmacgap";
+    signal.appId = "org.whispersystems.signal-desktop";
+  };
+
   # Add rustup environment config
   programs.zsh.initContent = ''
     source "$HOME/.cargo/env"

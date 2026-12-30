@@ -565,7 +565,7 @@ following) on keys Linux leaves free. Things to know:
 
 - **Workspaces stop at 5**, not 10: komorebi keeps five per monitor
   (`hosts/gaming-windows/home.nix` declares them), and `workspace = N` means
-  the Nth on the *focused* monitor, as hyprsplit and strata on macOS do it.
+  the Nth on the *focused* monitor, as hyprsplit does it.
 - **A `command` is found through `pkgs.winpkgs.getExe`**, not `mkCommandLine`:
   there is no store, so the package must say where its installer puts it
   (winpkgs' `programDir`). One that does not fails evaluation by name; add a
@@ -666,7 +666,9 @@ configures Aerospace (`programs.aerospace`, all at `mkDefault`), has the keymap,
 and Strata.app is the launcher and status line. `darwin/strata.nix` hands it the
 modifier, colours and terminal. Change keys through `programs.strata.binds`, and
 Aerospace through `programs.aerospace.settings`. Karabiner stays here: Caps Lock
-and the Command/Alt swap are about the keyboard, not the desktop.
+and the Command/Alt swap are about the keyboard, not the desktop. A host names
+the apps of the comms space (`programs.strata.spaces.comms.apps`), by bundle
+identifier.
 
 ### strata on Linux
 
