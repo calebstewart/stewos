@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, ... }:
 {
   system.stateVersion = 6;
 
@@ -9,14 +9,6 @@
   time.timeZone = "America/New_York";
 
   security.pam.services.sudo_local.touchIdAuth = true;
-
-  system.defaults = {
-    # This fucks with aerospace
-    spaces.spans-displays = false;
-
-    # I hate this "feature"
-    WindowManager.EnableStandardClickToShowDesktop = false;
-  };
 
   homebrew = {
     enable = true;
@@ -31,8 +23,4 @@
 
   programs.nh.flake = "${config.users.users."caleb.stewart".home}/git/personal/stewos";
   users.users."caleb.stewart".home = "/Users/caleb.stewart";
-
-  environment.systemPackages = [
-    pkgs.raycast
-  ];
 }
