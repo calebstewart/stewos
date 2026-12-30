@@ -498,7 +498,7 @@ desktop/
 ├── vocabulary.nix# the modifier/action/direction lists the options are typed against
 ├── default.nix   # imports + cross-platform config + binding shape assertions
 ├── linux/        # hyprland, style, bindings, theme, polkit, xdg
-├── darwin/       # aerospace, karabiner, autoraise, raycast, strata
+├── darwin/       # strata (which runs aerospace), karabiner
 └── windows/      # komorebi, yasb or caelestia (the shell), bindings (whkd), theme, services; masir
 ```
 
@@ -526,7 +526,8 @@ Options at `stewos.desktop`:
   `"yasb"` or `"strata"`, from `vocabulary.nix`. Each backend sets its own default with
   `mkDefault` and asserts on one it cannot run: Linux defaults to `"caelestia"`
   and also runs `"strata"` (see below), Windows defaults to `"yasb"` and also
-  runs `"caelestia"`, macOS defaults to `null` and also runs `"strata"`
+  runs `"caelestia"`, macOS defaults to
+  `"strata"`, or runs none
 - `wallpaper` - Path to wallpaper image
 - `fonts.ui`, `fonts.monospace` - `{name, package, size}`, shared by every toolkit.
   `monospace` defaults to `nerd-fonts.jetbrains-mono` on Windows: nixpkgs builds
@@ -543,7 +544,7 @@ no host should.
 **The option surface deliberately names no compositor.** A binding is
 `{key, modifiers, useModifier, platforms, action | command}` where `key` and
 `action` are neutral names. Each backend (`linux/bindings.nix`,
-`darwin/aerospace.nix`, `windows/bindings.nix`) owns three tables -- modifiers,
+`windows/bindings.nix`) owns three tables -- modifiers,
 keys, actions -- translating those names into its own vocabulary, and asserts
 on any it does not implement. Adding an action means adding it to
 `vocabulary.nix` plus at least one backend's `actions` table. Keep Hyprland,
@@ -554,10 +555,8 @@ with per-field `mkDefault`, which is what lets a host retarget or disable a
 StewOS-provided binding by name. Do not go back to merging a private
 `defaultBindings` in at render time.
 
-The keymaps genuinely diverge on `h/j/k/l`: Linux and Windows focus/move a
-*window*, macOS focuses/moves between *monitors*. That is why the vocabulary has
-separate window-directional and monitor-directional actions -- it is not
-redundancy.
+macOS has no backend for them: its keymap is strata's, as on Linux under
+strata, and `darwin/strata.nix` asserts that no binding is meant for it.
 
 The Windows keymap (`windows/bindings.nix`) keeps the Linux keys wherever both
 mean the same thing -- workspaces on the digits, `h/j/k/l`, `q`, `d`, `enter`,
@@ -566,7 +565,7 @@ following) on keys Linux leaves free. Things to know:
 
 - **Workspaces stop at 5**, not 10: komorebi keeps five per monitor
   (`hosts/gaming-windows/home.nix` declares them), and `workspace = N` means
-  the Nth on the *focused* monitor, as hyprsplit and Aerospace do it.
+  the Nth on the *focused* monitor, as hyprsplit and strata on macOS do it.
 - **A `command` is found through `pkgs.winpkgs.getExe`**, not `mkCommandLine`:
   there is no store, so the package must say where its installer puts it
   (winpkgs' `programDir`). One that does not fails evaluation by name; add a
@@ -659,6 +658,15 @@ following) on keys Linux leaves free. Things to know:
 - **The PowerShell prompt is `stewos.oh-my-posh`**, the same definition the
   zsh hosts use, not an upstream theme. `sudo pwsh` shows a red `⚡` in front
   of the path; nothing else distinguishes an elevated session.
+
+### strata on macOS
+
+`stewos.desktop.shell = "strata"` is the default there. strata runs and
+configures Aerospace (`programs.aerospace`, all at `mkDefault`), has the keymap,
+and Strata.app is the launcher and status line. `darwin/strata.nix` hands it the
+modifier, colours and terminal. Change keys through `programs.strata.binds`, and
+Aerospace through `programs.aerospace.settings`. Karabiner stays here: Caps Lock
+and the Command/Alt swap are about the keyboard, not the desktop.
 
 ### strata on Linux
 

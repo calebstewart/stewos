@@ -5,8 +5,8 @@ plus the modules, packages and helper libraries they are built from.
 
 Everything is configured through options under `stewos.*`. Most of the surface
 area is `stewos.desktop`, which sets up Hyprland and its associated services
-(locking, notifications, wallpaper, bar) on NixOS, Aerospace with the
-equivalent macOS pieces on Nix-Darwin, and komorebi, whkd and Flow Launcher on
+(locking, notifications, wallpaper, bar) on NixOS,
+[strata](https://github.com/calebstewart/strata) with Aerospace on Nix-Darwin, and komorebi, whkd and Flow Launcher on
 Windows through [winpkgs](https://github.com/calebstewart/winpkgs).
 
 **[Documentation](https://calebstewart.github.io/stewos/)** — every option,
@@ -177,7 +177,7 @@ Enabled under `stewos.*` in a Home-Manager configuration.
 
 | Module | Description |
 |--------|-------------|
-| `desktop` | Hyprland (Linux), Aerospace (macOS) or komorebi (Windows), and everything around them |
+| `desktop` | Hyprland (Linux), strata with Aerospace (macOS) or komorebi (Windows), and everything around them |
 | `neovim` | Neovim with a plain Lua configuration (lazy.nvim), LSP, completion and a full keymap set, the same on every platform |
 | `zsh` | Zsh with any-nix-shell and completion; enables `oh-my-posh` |
 | `oh-my-posh` | The prompt, shared by zsh and PowerShell, coloured from the nix-colors palette, with a root/elevation indicator |
@@ -237,9 +237,9 @@ stewos.desktop.bindings = {
 Each backend owns a table saying what every neutral key name and action means
 to it, and asserts on anything it cannot render — so a typo, a duplicated key
 combination, or an action the platform cannot perform fails at build time
-rather than at compositor startup. Aerospace does not implement `lock-session`
-or the media keys, for instance; restrict such a binding with
-`platforms = [ "linux" ]`. On Windows a `command` runs the program where
+rather than at compositor startup. Under strata, on Linux or macOS, the keymap
+is strata's: use `programs.strata.binds` there, and restrict a binding for
+another platform with `platforms`. On Windows a `command` runs the program where
 winpkgs knows its installer puts it (`pkgs.winpkgs.getExe`), and a package it
 cannot place fails the build by name.
 

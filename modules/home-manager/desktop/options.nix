@@ -1,7 +1,7 @@
 # The whole "stewos.desktop" settings surface, in one file.
 #
 # Nothing here names a compositor or a window manager. Hyprland runs the show
-# on Linux, Aerospace on macOS and komorebi on Windows, but that is an
+# on Linux, strata's Aerospace on macOS and komorebi on Windows, but that is an
 # implementation detail of ./linux, ./darwin and ./windows -- a host describes
 # what it wants, and the backend for the platform it is built for works out
 # how to ask for it.
@@ -113,7 +113,7 @@ let
       direction = lib.mkOption {
         description = ''
           Which way the directional actions ("focus-window", "move-window",
-          "focus-monitor", "move-window-to-monitor") point.
+          "stack-window") point.
         '';
         type = lib.types.nullOr (lib.types.enum vocabulary.directions);
         default = null;
@@ -133,9 +133,7 @@ let
           Run a program. Set exactly one of "action" or "command".
 
           The command line is built from the package identically everywhere,
-          so this covers ordinary programs. Launching a macOS application
-          bundle is a different operation and is not expressible here; the two
-          cases StewOS needs, a terminal and a launcher, are actions instead.
+          so this covers ordinary programs.
 
           On Windows there is no store for the package to point into, so the
           program is found where winpkgs knows its installer puts it
@@ -306,7 +304,7 @@ in
         Each platform's backend sets its own default and runs the shells it
         can; asking for one it cannot is an error that says which it does.
         Linux runs "caelestia". Windows runs "yasb", its default, or
-        "caelestia". macOS runs none by default, or "strata".
+        "caelestia". macOS runs "strata", its default, or none.
       '';
       type = lib.types.nullOr (lib.types.enum vocabulary.shells);
       default = null;
