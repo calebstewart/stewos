@@ -2124,11 +2124,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798593109,
-        "narHash": "sha256-3bA/8PW9IiFrVtMPlcApY79g4acHdg0L1dDtf4Kac0M=",
+        "lastModified": 1798599132,
+        "narHash": "sha256-yHWzxGwEVvOxPryFUpwgo98UK2RliL8MeiK3bemRKEg=",
         "owner": "calebstewart",
         "repo": "strata",
-        "rev": "6fdf4c940adaa7b343ec4111268c7bc9deb044a0",
+        "rev": "09f932944c86ce22cebe42a2e930363bd7b96e88",
         "type": "github"
       },
       "original": {
