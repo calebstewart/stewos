@@ -106,9 +106,8 @@
 
   services.embermug-tray = {
     enable = true;
-
-    # use the new tile-based front-end instead of system tray
     frontend = "strata";
+    sandbox.enable = true;
   };
 
   colorScheme = inputs.nix-colors.colorSchemes.catppuccin-mocha;
