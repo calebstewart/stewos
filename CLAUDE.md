@@ -663,12 +663,12 @@ following) on keys Linux leaves free. Things to know:
 
 `stewos.desktop.shell = "strata"` is the default there. strata runs and
 configures Aerospace (`programs.aerospace`, all at `mkDefault`), has the keymap,
-and Strata.app is the launcher and status line. `darwin/strata.nix` hands it the
-modifier, colours and terminal. Change keys through `programs.strata.binds`, and
-Aerospace through `programs.aerospace.settings`. Karabiner stays here: Caps Lock
-and the Command/Alt swap are about the keyboard, not the desktop. A host names
-the apps of the comms space (`programs.strata.spaces.comms.apps`), by bundle
-identifier.
+and Strata.app is the launcher, status line and agent window (`Alt+Shift+A`).
+`darwin/strata.nix` hands it the modifier, colours and terminal. Change keys
+through `programs.strata.binds`, and Aerospace through
+`programs.aerospace.settings`. Karabiner stays here: Caps Lock and the
+Command/Alt swap are about the keyboard, not the desktop. A host names the apps
+of the comms space (`programs.strata.spaces.comms.apps`), by bundle identifier.
 
 ### strata on Linux
 
