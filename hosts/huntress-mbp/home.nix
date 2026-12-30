@@ -86,7 +86,7 @@
   # Both are installed outside Nix.
   programs.strata.spaces.comms.apps = {
     slack.appId = "com.tinyspeck.slackmacgap";
-    signal.appId = "org.whispersystems.signal-desktop";
+    # signal.appId = "org.whispersystems.signal-desktop";
   };
 
   # Add rustup environment config
