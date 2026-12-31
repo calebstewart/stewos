@@ -36,7 +36,8 @@ in
     # never appears either.
     #
     # "--start" hands off to the daemon PAM already started and exits 0, hence
-    # oneshot; the setuid wrapper is what the activation files invoke as well.
+    # oneshot. The binary comes from the package, as in the activation files:
+    # nixpkgs no longer makes a /run/wrappers entry for it.
     systemd.user.services.gnome-keyring-secrets = {
       description = "Start the gnome-keyring secrets component";
       wantedBy = [ "graphical-session-pre.target" ];
@@ -46,7 +47,7 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "/run/wrappers/bin/gnome-keyring-daemon --start --components=secrets";
+        ExecStart = "${lib.getExe' pkgs.gnome-keyring "gnome-keyring-daemon"} --start --components=secrets";
       };
     };
 
