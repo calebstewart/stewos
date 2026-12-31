@@ -182,6 +182,19 @@
     layout.sideVisible = 2;
   };
 
+  # stewos.media-viewer has home-manager own mimeapps.list, so the defaults
+  # that were set by hand on this machine are declared here.
+  xdg.mimeApps.defaultApplications = {
+    "text/html" = "google-chrome.desktop";
+    "x-scheme-handler/http" = "google-chrome.desktop";
+    "x-scheme-handler/https" = "google-chrome.desktop";
+    "x-scheme-handler/about" = "google-chrome.desktop";
+    "x-scheme-handler/unknown" = "google-chrome.desktop";
+    "x-scheme-handler/sgnl" = "signal.desktop";
+    "x-scheme-handler/signalcaptcha" = "signal.desktop";
+    "x-scheme-handler/claude-cli" = "claude-code-url-handler.desktop";
+  };
+
   # Setup Chrome
   programs.chromium = {
     enable = true;

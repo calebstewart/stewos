@@ -192,6 +192,9 @@ in
     # empty caelestia.service when another shell runs.
     systemd.user.services = lib.mkIf isCaelestia { caelestia.Service.KillMode = "process"; };
 
+    # Images and videos open in imv and mpv.
+    stewos.media-viewer.enable = lib.mkDefault true;
+
     # Setup a volume control application
     home.packages = [ pkgs.pwvucontrol ];
 

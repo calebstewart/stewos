@@ -22,6 +22,7 @@
     ./ghostty.nix
     ./git.nix
     ./lavish.nix
+    ./media-viewer.nix
     ./mote-bridge.nix
     ./mxctl.nix
     ./neovim
