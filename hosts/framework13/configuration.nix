@@ -133,4 +133,8 @@
 
   # Default to Eastern
   time.timeZone = "America/New_York";
+
+  users.users.caleb.openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG2dLD+ZJV0GA2bLTiyJPaRiS2FapDQEHUulbJ4mSTqM caleb@framework-desktop"
+  ];
 }
