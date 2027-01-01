@@ -864,7 +864,7 @@ checking, 0C building, 0E applying), warm when it is the user's turn (0A
 decide, 09 fix the checkout, 08 broke). The policy: `autoPush` is on, because
 every machine updates the same repository, so a lock bump one applies is pushed
 to `origin` and the others adopt it at their next check instead of bumping the
-lock again; and `quietInputs` lists the personal inputs (`embermug-tray`,
+lock again; and `quietInputs` lists the personal inputs (`defenestrate`, `embermug-tray`,
 `nixos-update-manager`, `steward`, `strata`, `winpkgs`), whose many daily
 moves would otherwise make every scheduled check notify. Keep that list in
 step with the personal flakes under "Flake Inputs". Those defaults live here rather than
@@ -985,6 +985,17 @@ the consumer's. `templates/nixos-single/` is a worked example.
   `nixosModules.default` is imported by framework-desktop and framework13
   (their `configuration.nix`), for the boot splash (`programs.strata.plymouth`; see "A text console flashes between
   Plymouth and the desktop")
+- `defenestrate` - A toy desktop you walk around in, on the login screen of
+  framework-desktop and framework13 beside strata. Its `nixosModules.default`
+  is imported by those two hosts' `configuration.nix`
+  (`programs.defenestrate.enable`) and is all there is: no home module and no
+  `stewos.*` wrapper. It adds a session entry, a PAM service for its lock and a
+  portal route of its own; greetd's `initial_session` is untouched, so both
+  still boot into strata. It never starts `graphical-session.target`, which is
+  what keeps strata's units out of its session, so do not hang a strata or
+  StewOS desktop unit on `default.target`. Going back to strata from the login
+  screen is the `Hyprland` entry. A failed start says why in
+  `~/.local/state/defenestrate/session.log`
 
 ### External Custom Flakes
 - `caelestia-shell` (github:caelestia-dots/shell) - Shell UI framework. Consumed

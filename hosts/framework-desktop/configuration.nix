@@ -10,6 +10,7 @@
     inputs.nur.modules.nixos.default
     inputs.nixos-hardware.nixosModules.framework-desktop-amd-ai-max-300-series
     inputs.strata.nixosModules.default
+    inputs.defenestrate.nixosModules.default
   ];
 
   # The NixOS release this machine was first installed from. Per-machine on
@@ -48,6 +49,11 @@
     hideConsole = true;
     colors = inputs.nix-colors.colorSchemes.catppuccin-mocha.palette;
   };
+
+  # A second desktop on the login screen. The machine still boots straight
+  # into strata (greetd's initial_session, modules/nixos/autologin.nix); log
+  # out of it and pick Defenestrate there.
+  programs.defenestrate.enable = true;
 
   # Hibernation is off on this machine, and it is not a preference -- an S4
   # attempt here bricks the GPU until the PSU is unplugged. 128 GiB of RAM
