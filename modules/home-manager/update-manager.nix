@@ -34,6 +34,7 @@ in
       # many times a day, so a scheduled check that found only them stays
       # quiet; the update is still checked, shown and (with autoBuild) built.
       quietInputs = lib.mkDefault [
+        "defenestrate"
         "embermug-tray"
         "nixos-update-manager"
         "steward"

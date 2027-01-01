@@ -135,6 +135,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
+
+    # Defenestrate, a toy desktop you walk around in. framework-desktop and
+    # framework13 list it on the login screen beside strata, which stays what
+    # they boot into. Its module builds the package from the system's own
+    # nixpkgs, so the follows only keeps a second nixpkgs out of the lock.
+    defenestrate = {
+      url = "github:calebstewart/defenestrate";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

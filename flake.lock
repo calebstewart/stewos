@@ -323,6 +323,21 @@
     },
     "crane": {
       "locked": {
+        "lastModified": 1798606803,
+        "narHash": "sha256-r7jU7z5o2wDXeO22PmBfFRp/z1HHUij20sVSKat+RNI=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "4686550ff7a79ed02bde8837276354f25a9a88fd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "type": "github"
+      }
+    },
+    "crane_2": {
+      "locked": {
         "lastModified": 1793836618,
         "narHash": "sha256-TREenflwEjxOSq292FYwbc3kEm7TDRtXCZRNWEdjBmg=",
         "owner": "ipetkov",
@@ -333,6 +348,27 @@
       "original": {
         "owner": "ipetkov",
         "repo": "crane",
+        "type": "github"
+      }
+    },
+    "defenestrate": {
+      "inputs": {
+        "crane": "crane",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798763709,
+        "narHash": "sha256-JlMs8KuDC3lkAtuF198MAWphS1g2WMrq7pDnB7KIPP0=",
+        "owner": "calebstewart",
+        "repo": "defenestrate",
+        "rev": "d74991e0a085ba6b942c6ddc16f2b4ae951078b7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "calebstewart",
+        "repo": "defenestrate",
         "type": "github"
       }
     },
@@ -1391,7 +1427,7 @@
     },
     "lanzaboote": {
       "inputs": {
-        "crane": "crane",
+        "crane": "crane_2",
         "nixpkgs": [
           "nixpkgs"
         ],
@@ -2116,6 +2152,7 @@
       "inputs": {
         "caelestia-cli": "caelestia-cli",
         "caelestia-shell": "caelestia-shell_2",
+        "defenestrate": "defenestrate",
         "embermug-tray": "embermug-tray",
         "gh-actions-language-server": "gh-actions-language-server",
         "home-manager": "home-manager",

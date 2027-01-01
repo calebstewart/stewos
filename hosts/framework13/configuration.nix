@@ -16,6 +16,7 @@
     ../common/workstation.nix
     inputs.nixos-hardware.nixosModules.framework-intel-core-ultra-series3
     inputs.strata.nixosModules.default
+    inputs.defenestrate.nixosModules.default
   ];
 
   # Temporary settings for plymouth testing
@@ -50,6 +51,11 @@
     hideConsole = true;
     colors = inputs.nix-colors.colorSchemes.catppuccin-mocha.palette;
   };
+
+  # A second desktop on the login screen. The machine still boots straight
+  # into strata (greetd's initial_session, modules/nixos/autologin.nix); log
+  # out of it and pick Defenestrate there.
+  programs.defenestrate.enable = true;
 
   # The NixOS release this machine was first installed from. Per-machine on
   # purpose: it must not follow whatever the shared modules were written for.
