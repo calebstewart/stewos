@@ -359,11 +359,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798763709,
-        "narHash": "sha256-JlMs8KuDC3lkAtuF198MAWphS1g2WMrq7pDnB7KIPP0=",
+        "lastModified": 1798813387,
+        "narHash": "sha256-rZnlRlhkCIiEngfRAcmRskVirz+xOzBc3gDKgnt/Ejk=",
         "owner": "calebstewart",
         "repo": "defenestrate",
-        "rev": "d74991e0a085ba6b942c6ddc16f2b4ae951078b7",
+        "rev": "abe3e8ea297fed94a2ebda14c9f7173f1e7b9b90",
         "type": "github"
       },
       "original": {
